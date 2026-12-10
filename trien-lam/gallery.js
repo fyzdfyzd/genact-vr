@@ -1,27 +1,36 @@
-/* Phong trien lam ao WebXR GenAct — A-Frame 1.6+ (khong CDN, dung chung cho /vi/ va /en/) */
+/* Phong trien lam ao WebXR Game VR GenAct ban 2 — A-Frame 1.6+ (offline khong CDN, VI + EN) */
 (function () {
   'use strict';
 
   const LANG = document.documentElement.dataset.lang === 'en' ? 'en' : 'vi';
   const ROOM = { w: 18.6, d: 23.6, h: 5.2, zMin: -11.0, zMax: 12.6 };
+  const PALETTE = {
+    pink: '#D63A80',
+    blue: '#1B93C9',
+    deepBlue: '#1F6FA3',
+    yellow: '#FFE13C',
+    orange: '#EE8A3C',
+    ink: '#14233C',
+    muted: '#4C637D'
+  };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
   const POSTER_SLOTS = [
     // Tuong trai (x = -9.22, quay +X): P01 - P04
-    { x: -9.22, y: 1.6, z: 6.45, ry: 90 },
-    { x: -9.22, y: 1.6, z: 2.15, ry: 90 },
-    { x: -9.22, y: 1.6, z: -2.15, ry: 90 },
-    { x: -9.22, y: 1.6, z: -6.45, ry: 90 },
+    { x: -9.22, y: 1.6, z: 6.45, ry: 90, axis: 'z' },
+    { x: -9.22, y: 1.6, z: 2.15, ry: 90, axis: 'z' },
+    { x: -9.22, y: 1.6, z: -2.15, ry: 90, axis: 'z' },
+    { x: -9.22, y: 1.6, z: -6.45, ry: 90, axis: 'z' },
     // Tuong sau (z = -10.92, quay +Z): P05 - P08
-    { x: -6.45, y: 1.6, z: -10.92, ry: 0 },
-    { x: -2.15, y: 1.6, z: -10.92, ry: 0 },
-    { x: 2.15, y: 1.6, z: -10.92, ry: 0 },
-    { x: 6.45, y: 1.6, z: -10.92, ry: 0 },
+    { x: -6.45, y: 1.6, z: -10.92, ry: 0, axis: 'x' },
+    { x: -2.15, y: 1.6, z: -10.92, ry: 0, axis: 'x' },
+    { x: 2.15, y: 1.6, z: -10.92, ry: 0, axis: 'x' },
+    { x: 6.45, y: 1.6, z: -10.92, ry: 0, axis: 'x' },
     // Tuong phai (x = +9.22, quay -X): P09 - P12
-    { x: 9.22, y: 1.6, z: -6.45, ry: -90 },
-    { x: 9.22, y: 1.6, z: -2.15, ry: -90 },
-    { x: 9.22, y: 1.6, z: 2.15, ry: -90 },
-    { x: 9.22, y: 1.6, z: 6.45, ry: -90 }
+    { x: 9.22, y: 1.6, z: -6.45, ry: -90, axis: 'z' },
+    { x: 9.22, y: 1.6, z: -2.15, ry: -90, axis: 'z' },
+    { x: 9.22, y: 1.6, z: 2.15, ry: -90, axis: 'z' },
+    { x: 9.22, y: 1.6, z: 6.45, ry: -90, axis: 'z' }
   ];
 
   // Trang thai kiem thu tu dong
@@ -30,7 +39,9 @@
     totalPosters: 12,
     loadedPosters: 0,
     failedPosters: [],
-    boardReady: false,
+    totalElements: 0,
+    loadedElements: 0,
+    failedElements: [],
     ready: false
   };
 
@@ -41,12 +52,25 @@
     vrLeftStick: { x: 0, y: 0 },
     vrRightStick: { x: 0, y: 0 },
     pointerDownPos: null,
-    wasDrag: false
+    wasDrag: false,
+    lastClickTs: 0
+  };
+
+  // Trang thai tro choi tim poster
+  const gameState = {
+    bag: [],
+    current: null,
+    status: 'asking', // 'asking' | 'wrong' | 'correct'
+    lastPickedPoster: null,
+    solvedIds: new Set()
   };
 
   let contentData = null;
-  let boardCanvasTexture = null;
-  const posterTextures = Object.create(null);
+  let sceneRef = null;
+  const posterEntries = Object.create(null);
+  let vrHudCanvas = null;
+  let vrHudTexture = null;
+  let audioCtx = null;
 
   // Ho tro thiet lap color space dung cho Three.js r152+ / A-Frame 1.6+
   function applySRGB(tex) {
@@ -68,6 +92,71 @@
     }
   }
 
+  function createEl(tag, attrs, parent) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        el.setAttribute(k, String(attrs[k]));
+      });
+    }
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  // Am thanh phan hoi nhe bang Web Audio API (khong can tep ngoai)
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (_) {
+      // Khong chan luong neu trinh duyet chan autoplay
+    }
+  }
+
+  function playTone(freq, delay, duration, type, gainVal) {
+    if (!audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const t = audioCtx.currentTime + delay;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(gainVal || 0.16, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      osc.start(t);
+      osc.stop(t + duration + 0.04);
+    } catch (_) {}
+  }
+
+  function playSound(kind) {
+    ensureAudio();
+    if (kind === 'correct') {
+      playTone(587.3, 0, 0.15, 'sine', 0.16);
+      playTone(880, 0.11, 0.18, 'sine', 0.16);
+      playTone(1174.6, 0.22, 0.28, 'sine', 0.15);
+    } else if (kind === 'wrong') {
+      playTone(210, 0, 0.22, 'triangle', 0.14);
+      playTone(175, 0.12, 0.24, 'triangle', 0.12);
+    } else if (kind === 'click') {
+      playTone(760, 0, 0.07, 'sine', 0.10);
+    }
+  }
+
+  function pulseHaptic(cursorEl, strength, ms) {
+    try {
+      const tc = cursorEl && cursorEl.components && cursorEl.components['tracked-controls'];
+      const gp = tc && tc.controller && tc.controller.gamepad;
+      const h = gp && gp.hapticActuators && gp.hapticActuators[0];
+      if (h && h.pulse) h.pulse(strength, ms);
+    } catch (_) {}
+  }
+
   // Ve hinh chu nhat bo goc tren canvas 2D
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -79,7 +168,7 @@
     ctx.closePath();
   }
 
-  // Xuong dong chu tren canvas 2D (ho tro tieng Viet va tieng Anh)
+  // Xuong dong chu tren canvas 2D
   function wrapLines(ctx, text, maxWidth) {
     const words = String(text || '').split(/\s+/);
     const lines = [];
@@ -97,30 +186,60 @@
     return lines;
   }
 
-  // Tao hoa van san gach terrazzo sang mau cho phong trien lam
+  // Ap texture truc tiep len mesh A-Frame
+  function setPlaneTexture(entityEl, texture, opts) {
+    const options = opts || {};
+    function apply() {
+      const mesh = entityEl.getObject3D('mesh');
+      if (!mesh) return;
+      mesh.material = new THREE.MeshBasicMaterial({
+        map: texture,
+        side: options.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+        transparent: Boolean(options.transparent),
+        alphaTest: options.alphaTest || 0
+      });
+      mesh.material.needsUpdate = true;
+    }
+    if (entityEl.hasLoaded && entityEl.getObject3D('mesh')) {
+      apply();
+    } else {
+      entityEl.addEventListener('loaded', function () {
+        if (entityEl.getObject3D('mesh')) apply();
+        else entityEl.addEventListener('object3dset', apply, { once: true });
+      }, { once: true });
+    }
+  }
+
+  function refreshAllRaycasters() {
+    if (!sceneRef) return;
+    [sceneRef].concat(Array.prototype.slice.call(sceneRef.querySelectorAll('[raycaster]'))).forEach(function (el) {
+      const rc = el.components && el.components.raycaster;
+      if (rc && rc.refreshObjects) rc.refreshObjects();
+    });
+  }
+
+  // Hoa van san gach terrazzo sang mau co cham mau STEAM for ALL nhe nhang
   function createFloorTexture(sceneEl) {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = '#E2E9F2';
+    ctx.fillStyle = '#E7EEF7';
     ctx.fillRect(0, 0, 512, 512);
 
-    // O gach lon mem mai de ro chieu sau kien truc
-    ctx.strokeStyle = '#CBD6E4';
+    ctx.strokeStyle = '#D2DEEC';
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, 252, 252);
     ctx.strokeRect(258, 2, 252, 252);
     ctx.strokeRect(2, 258, 252, 252);
     ctx.strokeRect(258, 258, 252, 252);
 
-    // Hat terrazzo nhe nhang co dinh
     const dots = [
-      [42, 68, 3.5, '#C0CEE0'], [118, 190, 3, '#CAD6E6'], [210, 92, 3.5, '#E9C4DA'],
-      [310, 55, 3, '#BFDCEE'], [435, 140, 3.5, '#EFE2AC'], [85, 340, 3, '#C0CEE0'],
-      [190, 445, 3.5, '#BFDCEE'], [345, 310, 3, '#E9C4DA'], [465, 420, 3.5, '#CAD6E6'],
-      [280, 470, 2.5, '#C0CEE0'], [155, 125, 2.5, '#EFE2AC'], [395, 215, 2.5, '#C0CEE0']
+      [42, 68, 3.5, '#C4D4E6'], [118, 190, 3.2, '#F0BDD7'], [210, 92, 3.5, '#B7DFF2'],
+      [310, 55, 3.2, '#F7E79B'], [435, 140, 3.5, '#F5CBA9'], [85, 340, 3.2, '#B7DFF2'],
+      [190, 445, 3.5, '#F0BDD7'], [345, 310, 3.2, '#C4D4E6'], [465, 420, 3.5, '#F7E79B'],
+      [280, 470, 2.8, '#F5CBA9'], [155, 125, 2.8, '#C4D4E6'], [395, 215, 2.8, '#B7DFF2']
     ];
     dots.forEach(function (d) {
       ctx.fillStyle = d[3];
@@ -138,7 +257,7 @@
     return tex;
   }
 
-  // Tao bien so POSTER 01..12 + ten sang kien phia tren moi poster
+  // Bien so POSTER 01..12 + ten sang kien phia tren moi poster
   function createPlaqueTexture(sceneEl, numberText, titleText, accentColor) {
     const c = document.createElement('canvas');
     c.width = 1024;
@@ -146,18 +265,16 @@
     const ctx = c.getContext('2d');
     const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-    // Nen the trang bo tron + vien nhe
     ctx.clearRect(0, 0, c.width, c.height);
     roundRect(ctx, 10, 14, c.width - 20, c.height - 28, 36);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 5;
-    ctx.strokeStyle = '#DCE6F2';
+    ctx.strokeStyle = '#D5E3F2';
     ctx.stroke();
 
-    // Pill so POSTER XX
     roundRect(ctx, 32, 40, 276, 112, 24);
-    ctx.fillStyle = accentColor || '#1B93C9';
+    ctx.fillStyle = accentColor || PALETTE.blue;
     ctx.fill();
 
     ctx.fillStyle = '#FFFFFF';
@@ -166,8 +283,7 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(numberText, 32 + 138, 98);
 
-    // Ten sang kien / chu de ben phai
-    ctx.fillStyle = '#14233C';
+    ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = 'left';
     let titleSize = 48;
     ctx.font = '800 ' + titleSize + 'px ' + fontFamily;
@@ -184,7 +300,7 @@
     return tex;
   }
 
-  // Tao banner tieu de trien lam phia tren tuong sau (#GENACT · STEAM for ALL)
+  // Banner tieu de trien lam phia tren tuong sau (#GENACT · STEAM for ALL)
   function createHallBannerTexture(sceneEl, lang) {
     const c = document.createElement('canvas');
     c.width = 2048;
@@ -192,37 +308,34 @@
     const ctx = c.getContext('2d');
     const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-    ctx.fillStyle = '#F8FAFC';
+    ctx.fillStyle = '#F7F9FC';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Khung trang nhe
-    roundRect(ctx, 20, 16, c.width - 40, c.height - 32, 32);
+    roundRect(ctx, 20, 16, c.width - 40, c.height - 32, 34);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#DCE7F3';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#D2E2F2';
     ctx.stroke();
 
-    // Dai 3 mau STEAM for ALL phia duoi banner
-    ctx.fillStyle = '#D63A80';
-    ctx.fillRect(56, c.height - 34, 640, 12);
-    ctx.fillStyle = '#1B93C9';
-    ctx.fillRect(696, c.height - 34, 656, 12);
-    ctx.fillStyle = '#FFE13C';
-    ctx.fillRect(1352, c.height - 34, 640, 12);
+    // Dai 4 mau STEAM for ALL phia duoi banner
+    const segW = (c.width - 112) / 4;
+    [PALETTE.pink, PALETTE.blue, PALETTE.yellow, PALETTE.orange].forEach(function (col, i) {
+      ctx.fillStyle = col;
+      ctx.fillRect(56 + i * segW, c.height - 34, segW, 13);
+    });
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 84px ' + fontFamily;
-    const mainText = '#GENACT  ·  STEAM for ALL';
-    ctx.fillStyle = '#1F6FA3';
-    ctx.fillText(mainText, c.width / 2, 108);
+    ctx.fillStyle = PALETTE.deepBlue;
+    ctx.fillText('#GENACT  ·  STEAM for ALL', c.width / 2, 108);
 
-    ctx.font = '600 40px ' + fontFamily;
-    ctx.fillStyle = '#526A85';
+    ctx.font = '700 38px ' + fontFamily;
+    ctx.fillStyle = PALETTE.muted;
     const subText = lang === 'en'
-      ? 'Virtual Exhibition · 12 Youth STEM Initiatives & Gender Equality Data'
-      : 'Phòng triển lãm ảo · 12 Poster Sáng kiến & Dữ liệu Bình đẳng giới trong STEM';
+      ? 'Poster Hunt VR · 12 Youth STEM Initiatives & Gender Equality Data'
+      : 'Game VR Tìm Poster · 12 Sáng kiến STEM & Dữ liệu Bình đẳng giới';
     ctx.fillText(subText, c.width / 2, 192);
 
     const tex = new THREE.CanvasTexture(c);
@@ -231,200 +344,51 @@
     return tex;
   }
 
-  // Tao mat sau gian trung bay cua bang cau hoi
-  function createBoardBackTexture(sceneEl, lang) {
+  // Bang trang tri chao mung & luat choi tren tuong sau lung loi vao (khong co 21 cau)
+  function createWelcomeMuralTexture(sceneEl, data, lang) {
     const c = document.createElement('canvas');
-    c.width = 1200;
-    c.height = 840;
+    c.width = 1720;
+    c.height = 480;
     const ctx = c.getContext('2d');
     const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const g = data.game[lang];
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#F7F9FC';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Dai mau phia tren
-    ctx.fillStyle = '#D63A80';
-    ctx.fillRect(0, 0, 440, 26);
-    ctx.fillStyle = '#1B93C9';
-    ctx.fillRect(440, 0, 420, 26);
-    ctx.fillStyle = '#FFE13C';
-    ctx.fillRect(860, 0, 340, 26);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 108px ' + fontFamily;
-    ctx.fillStyle = '#D63A80';
-    ctx.fillText('#GENACT', c.width / 2, 330);
-
-    roundRect(ctx, 350, 420, 500, 86, 43);
-    ctx.fillStyle = '#FFE13C';
-    ctx.fill();
-    ctx.font = '800 44px ' + fontFamily;
-    ctx.fillStyle = '#1F6FA3';
-    ctx.fillText('STEAM for ALL', c.width / 2, 464);
-
-    ctx.font = '600 34px ' + fontFamily;
-    ctx.fillStyle = '#526A85';
-    ctx.fillText(
-      lang === 'en' ? 'Walk clockwise from POSTER 01 to POSTER 12' : 'Đi theo chiều kim đồng hồ từ POSTER 01 đến POSTER 12',
-      c.width / 2,
-      588
-    );
-
-    const tex = new THREE.CanvasTexture(c);
-    applySRGB(tex);
-    applyMaxAnisotropy(sceneEl, tex);
-    return tex;
-  }
-
-  // Ve Bang cau hoi o loi vao (2400x1680 px — chi cau hoi 1a..12b + luat choi, KHONG dap an)
-  function createQuestionBoardTexture(sceneEl, data, lang) {
-    const c = document.createElement('canvas');
-    c.width = 2400;
-    c.height = 1720;
-    const ctx = c.getContext('2d');
-    const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-    const b = data.board[lang];
-
-    // Nen trang tinh te
+    roundRect(ctx, 18, 18, c.width - 36, c.height - 36, 36);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, c.width, c.height);
-
-    // Dai nhan dien 3 mau STEAM for ALL
-    ctx.fillStyle = '#D63A80';
-    ctx.fillRect(0, 0, 920, 24);
-    ctx.fillStyle = '#1B93C9';
-    ctx.fillRect(920, 0, 840, 24);
-    ctx.fillStyle = '#FFE13C';
-    ctx.fillRect(1760, 0, 640, 24);
-
-    // Phan dau: Tieu de Game VR · #GENACT
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = '800 74px ' + fontFamily;
-    ctx.fillStyle = '#1F6FA3';
-    ctx.fillText('Game VR · ', 68, 52);
-    const wPrefix = ctx.measureText('Game VR · ').width;
-    ctx.fillStyle = '#D63A80';
-    ctx.fillText('#GENACT', 68 + wPrefix, 52);
-
-    // Pill STEAM for ALL ben phai
-    roundRect(ctx, 1890, 56, 442, 66, 33);
-    ctx.fillStyle = '#FFE13C';
     ctx.fill();
-    ctx.font = '800 32px ' + fontFamily;
-    ctx.fillStyle = '#1F6FA3';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('STEAM for ALL · 1a – 12b', 1890 + 221, 90);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#D4E4F2';
+    ctx.stroke();
 
-    // Hop Luat choi
-    ctx.textAlign = 'left';
+    const segW = (c.width - 96) / 4;
+    [PALETTE.pink, PALETTE.blue, PALETTE.yellow, PALETTE.orange].forEach(function (col, i) {
+      ctx.fillStyle = col;
+      ctx.fillRect(48 + i * segW, 18, segW, 14);
+    });
+
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    roundRect(ctx, 68, 148, 2264, 134, 22);
-    ctx.fillStyle = '#FFFCE6';
+    ctx.font = '800 62px ' + fontFamily;
+    ctx.fillStyle = PALETTE.pink;
+    ctx.fillText(g.heading + '  ·  ' + g.subtitle, c.width / 2, 62);
+
+    roundRect(ctx, 84, 158, c.width - 168, 240, 24);
+    ctx.fillStyle = '#FFFCE8';
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#F2D64B';
     ctx.stroke();
 
-    // Vien hong ben trai hop luat choi
-    roundRect(ctx, 68, 148, 18, 134, 9);
-    ctx.fillStyle = '#D63A80';
-    ctx.fill();
-
-    ctx.font = '700 31px ' + fontFamily;
-    ctx.fillStyle = '#14233C';
-    const ruleText = b.ruleLabel + ' ' + b.rule;
-    const ruleLines = wrapLines(ctx, ruleText, 2190);
-    ruleLines.slice(0, 3).forEach(function (line, idx) {
-      ctx.fillText(line, 112, 168 + idx * 38);
+    ctx.textAlign = 'left';
+    ctx.font = '700 34px ' + fontFamily;
+    ctx.fillStyle = PALETTE.ink;
+    const lines = wrapLines(ctx, g.ruleLabel + ' ' + g.rule, c.width - 240);
+    lines.slice(0, 4).forEach(function (line, i) {
+      ctx.fillText(line, 120, 186 + i * 48);
     });
-
-    // Luoi 2 cot cho 21 cau hoi (Cot trai: 11 cau 1a..7a; Cot phai: 10 cau 8a..12b)
-    const questions = data.questions || [];
-    const col1Count = 11;
-    const colW = 1110;
-    const gapX = 44;
-    const startY = 312;
-    const rowH = 120;
-
-    function drawQuestionCard(q, x, y) {
-      const isNumQ = /^1[012]/.test(q.id);
-      roundRect(ctx, x, y, colW, rowH - 12, 16);
-      ctx.fillStyle = isNumQ ? '#FFF7FB' : '#F6FAFE';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = isNumQ ? '#F2BDD6' : '#D3E6F4';
-      ctx.stroke();
-
-      // Badge ma cau hoi (1a..12b)
-      roundRect(ctx, x + 16, y + 20, 82, 54, 12);
-      ctx.fillStyle = isNumQ ? '#D63A80' : '#1B93C9';
-      ctx.fill();
-
-      ctx.font = '800 30px ' + fontFamily;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(q.id, x + 16 + 41, y + 48);
-
-      // Noi dung cau hoi (khong co dap an)
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#14233C';
-      let fs = 27;
-      ctx.font = '600 ' + fs + 'px ' + fontFamily;
-      const textMaxW = colW - 134;
-      let lines = wrapLines(ctx, q[lang], textMaxW);
-      if (lines.length > 3) {
-        fs = 24;
-        ctx.font = '600 ' + fs + 'px ' + fontFamily;
-        lines = wrapLines(ctx, q[lang], textMaxW);
-      }
-      const lineH = fs + 7;
-      const totalH = lines.length * lineH;
-      const textY = y + Math.max(12, (rowH - 12 - totalH) / 2);
-      lines.slice(0, 3).forEach(function (ln, li) {
-        ctx.fillText(ln, x + 116, textY + li * lineH);
-      });
-    }
-
-    for (let i = 0; i < questions.length; i++) {
-      if (i < col1Count) {
-        drawQuestionCard(questions[i], 68, startY + i * rowH);
-      } else {
-        drawQuestionCard(questions[i], 68 + colW + gapX, startY + (i - col1Count) * rowH);
-      }
-    }
-
-    // Ghi chu tuong tac goc duoi cot phai
-    const noteY = startY + 10 * rowH;
-    roundRect(ctx, 68 + colW + gapX, noteY, colW, rowH - 12, 16);
-    ctx.fillStyle = '#1F6FA3';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '700 30px ' + fontFamily;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(
-      lang === 'en'
-        ? 'Point or tap any poster to zoom in · Walk around P01 → P12'
-        : 'Trỏ laser hoặc chạm vào bất kỳ poster nào để phóng to · Đi vòng P01 → P12',
-      68 + colW + gapX + colW / 2,
-      noteY + (rowH - 12) / 2
-    );
-
-    // Chan trang nho
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 24px ' + fontFamily;
-    ctx.fillStyle = '#6B829A';
-    ctx.fillText(
-      b.subtitle + '  ·  ' + b.questionsHeading,
-      c.width / 2,
-      c.height - 34
-    );
 
     const tex = new THREE.CanvasTexture(c);
     applySRGB(tex);
@@ -432,46 +396,361 @@
     return tex;
   }
 
-  // Ap texture truc tiep len mesh A-Frame sau khi component material da khoi tao xong
-  function setPlaneTexture(entityEl, texture, isTransparent) {
-    function apply() {
-      const mesh = entityEl.getObject3D('mesh');
-      if (!mesh) return;
-      mesh.material = new THREE.MeshBasicMaterial({
-        map: texture,
-        side: THREE.FrontSide,
-        transparent: Boolean(isTransparent)
-      });
-      mesh.material.needsUpdate = true;
+  // Ve nut 3D tren HUD camera trong kinh Meta Quest
+  function createVRButtonTexture(sceneEl, label, bgColor, textColor, borderColor) {
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 132;
+    const ctx = c.getContext('2d');
+    const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+    ctx.clearRect(0, 0, c.width, c.height);
+    roundRect(ctx, 8, 8, c.width - 16, c.height - 16, 56);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    if (borderColor) {
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
     }
-    if (entityEl.hasLoaded && entityEl.getObject3D('mesh')) {
-      apply();
+
+    ctx.font = '800 44px ' + fontFamily;
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, c.width / 2, c.height / 2 + 2);
+
+    const tex = new THREE.CanvasTexture(c);
+    applySRGB(tex);
+    applyMaxAnisotropy(sceneEl, tex);
+    return tex;
+  }
+
+  // Cap nhat bang HUD 3D gan camera cho che do kinh VR Meta Quest
+  function renderVRCameraHud() {
+    if (!contentData || !gameState.current) return;
+    const boardEl = document.getElementById('vrHudBoard');
+    const btnNew = document.getElementById('vrBtnNewQ');
+    const btnNext = document.getElementById('vrBtnNextQ');
+    if (!boardEl) return;
+
+    if (!vrHudCanvas) {
+      vrHudCanvas = document.createElement('canvas');
+      vrHudCanvas.width = 1640;
+      vrHudCanvas.height = 460;
+      vrHudTexture = new THREE.CanvasTexture(vrHudCanvas);
+      applySRGB(vrHudTexture);
+      applyMaxAnisotropy(sceneRef, vrHudTexture);
+      setPlaneTexture(boardEl, vrHudTexture, { transparent: false });
+    }
+
+    const c = vrHudCanvas;
+    const ctx = c.getContext('2d');
+    const fontFamily = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const g = contentData.game[LANG];
+    const q = gameState.current;
+    const isNumQ = /^1[012]/.test(q.id);
+
+    // Nen trang dac de doc ro tuyet doi trong kinh VR
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Vien ngoai sac net
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#1B93C9';
+    ctx.strokeRect(5, 5, c.width - 10, c.height - 10);
+
+    // Dai 4 mau STEAM for ALL phia tren
+    const segW = c.width / 4;
+    [PALETTE.pink, PALETTE.blue, PALETTE.yellow, PALETTE.orange].forEach(function (col, i) {
+      ctx.fillStyle = col;
+      ctx.fillRect(i * segW, 0, segW, 18);
+    });
+
+    // Badge ma cau hoi
+    roundRect(ctx, 36, 36, 176, 60, 30);
+    ctx.fillStyle = isNumQ ? PALETTE.pink : PALETTE.blue;
+    ctx.fill();
+    ctx.font = '800 32px ' + fontFamily;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(g.questionTag + ' ' + q.id, 36 + 88, 67);
+
+    // Huong dan ngan + tien do
+    ctx.textAlign = 'left';
+    ctx.font = '700 26px ' + fontFamily;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(g.foundLabel + ': ' + gameState.solvedIds.size + '/' + contentData.questions.length + '  ·  ' + g.guide, 232, 67);
+
+    // Noi dung cau hoi chu to, dam, de doc
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = PALETTE.ink;
+    let qFont = 44;
+    ctx.font = '800 ' + qFont + 'px ' + fontFamily;
+    let qLines = wrapLines(ctx, q[LANG], 1240);
+    if (qLines.length > 2) {
+      qFont = 38;
+      ctx.font = '800 ' + qFont + 'px ' + fontFamily;
+      qLines = wrapLines(ctx, q[LANG], 1240);
+    }
+    qLines.slice(0, 3).forEach(function (ln, idx) {
+      ctx.fillText(ln, 38, 120 + idx * (qFont + 10));
+    });
+
+    // Dai phan hoi phia duoi HUD
+    if (gameState.status === 'correct') {
+      ctx.fillStyle = '#E7F9EF';
+      ctx.fillRect(10, 304, c.width - 20, 146);
+      ctx.fillStyle = '#18A354';
+      ctx.fillRect(10, 304, c.width - 20, 6);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '800 36px ' + fontFamily;
+      ctx.fillStyle = '#0E5A30';
+      ctx.fillText(g.correctTitle, 38, 324);
+
+      ctx.font = '700 30px ' + fontFamily;
+      const ansLines = wrapLines(ctx, g.answerLabel + ' ' + q['answer_' + LANG], 1120);
+      ansLines.slice(0, 2).forEach(function (ln, idx) {
+        ctx.fillText(ln, 38, 372 + idx * 36);
+      });
+    } else if (gameState.status === 'wrong') {
+      ctx.fillStyle = '#FFF1EC';
+      ctx.fillRect(10, 314, c.width - 20, 136);
+      ctx.fillStyle = '#E5533D';
+      ctx.fillRect(10, 314, c.width - 20, 6);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '800 36px ' + fontFamily;
+      ctx.fillStyle = '#8E2313';
+      ctx.fillText(g.wrongMsg, 38, 336);
+
+      if (gameState.lastPickedPoster) {
+        const p = gameState.lastPickedPoster;
+        const pTitle = LANG === 'en' ? p.title_en : p.title_vi;
+        ctx.font = '700 28px ' + fontFamily;
+        ctx.fillText(g.pickedPrefix + ': ' + p.number + ' · ' + pTitle, 38, 388);
+      }
     } else {
-      entityEl.addEventListener('loaded', function () {
-        if (entityEl.getObject3D('mesh')) apply();
-        else entityEl.addEventListener('object3dset', apply, { once: true });
-      }, { once: true });
+      ctx.fillStyle = '#F4F8FD';
+      ctx.fillRect(10, 360, c.width - 20, 90);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 27px ' + fontFamily;
+      ctx.fillStyle = PALETTE.deepBlue;
+      ctx.fillText(g.vrHint, 38, 405);
+    }
+
+    vrHudTexture.needsUpdate = true;
+
+    const hudVisible = document.getElementById('vrCameraHud') && document.getElementById('vrCameraHud').getAttribute('visible') === true;
+    if (btnNew) {
+      btnNew.classList.toggle('interactive', Boolean(hudVisible));
+    }
+    if (btnNext) {
+      const showNext = gameState.status === 'correct';
+      btnNext.setAttribute('visible', showNext ? 'true' : 'false');
+      btnNext.classList.toggle('interactive', Boolean(hudVisible && showNext));
+    }
+    refreshAllRaycasters();
+  }
+
+  // Cap nhat giao dien HUD HTML 2D (luon noi o dai tren cao, khong che poster)
+  function renderHtmlHud() {
+    if (!contentData || !gameState.current) return;
+    const g = contentData.game[LANG];
+    const q = gameState.current;
+    const isNumQ = /^1[012]/.test(q.id);
+
+    const badge = document.getElementById('qBadge');
+    const guide = document.getElementById('qGuide');
+    const qText = document.getElementById('qText');
+    const newBtn = document.getElementById('newQuestionBtn');
+    const nextBtn = document.getElementById('nextQuestionBtn');
+    const fb = document.getElementById('qFeedback');
+    const fbTitle = document.getElementById('qFbTitle');
+    const fbDetail = document.getElementById('qFbDetail');
+    const progressPill = document.getElementById('progressPill');
+
+    if (badge) {
+      badge.textContent = g.questionTag + ' ' + q.id;
+      badge.classList.toggle('num-q', isNumQ);
+    }
+    if (guide) guide.textContent = g.guide;
+    if (qText) qText.textContent = q[LANG];
+    if (newBtn) newBtn.textContent = '↻ ' + g.newQuestionBtn;
+    if (nextBtn) nextBtn.textContent = g.nextQuestionBtn + ' →';
+    if (progressPill) {
+      progressPill.textContent = g.foundLabel + ': ' + gameState.solvedIds.size + '/' + contentData.questions.length;
+    }
+
+    if (fb && fbTitle && fbDetail && nextBtn) {
+      fb.classList.remove('show', 'correct', 'wrong');
+      if (gameState.status === 'correct') {
+        fb.classList.add('show', 'correct');
+        fbTitle.textContent = '✓ ' + g.correctTitle;
+        fbDetail.textContent = g.answerLabel + ' ' + q['answer_' + LANG];
+        nextBtn.style.display = 'inline-flex';
+      } else if (gameState.status === 'wrong') {
+        fb.classList.add('show', 'wrong');
+        fbTitle.textContent = g.wrongMsg;
+        if (gameState.lastPickedPoster) {
+          const p = gameState.lastPickedPoster;
+          const pTitle = LANG === 'en' ? p.title_en : p.title_vi;
+          fbDetail.textContent = g.pickedPrefix + ': ' + p.number + ' · ' + pTitle;
+        } else {
+          fbDetail.textContent = '';
+        }
+        nextBtn.style.display = 'none';
+      } else {
+        fbTitle.textContent = '';
+        fbDetail.textContent = '';
+        nextBtn.style.display = 'none';
+      }
+    }
+
+    renderVRCameraHud();
+  }
+
+  // Xao tron danh sach 21 cau de khong lap lai ngay
+  function refillQuestionBag(excludeId) {
+    const ids = contentData.questions.map(function (q) { return q.id; });
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = ids[i];
+      ids[i] = ids[j];
+      ids[j] = tmp;
+    }
+    if (excludeId && ids.length > 1 && ids[ids.length - 1] === excludeId) {
+      const tmp = ids[0];
+      ids[0] = ids[ids.length - 1];
+      ids[ids.length - 1] = tmp;
+    }
+    gameState.bag = ids;
+  }
+
+  function clearAllPosterHighlights() {
+    Object.keys(posterEntries).forEach(function (id) {
+      const entry = posterEntries[id];
+      if (!entry) return;
+      entry.highlightState = 'idle';
+      if (entry.glow) entry.glow.setAttribute('visible', 'false');
+    });
+  }
+
+  function setPosterGlow(posterId, color, stateName) {
+    const entry = posterEntries[posterId];
+    if (!entry || !entry.glow) return;
+    entry.highlightState = stateName;
+    entry.glow.setAttribute('material', 'shader: flat; color: ' + color);
+    entry.glow.setAttribute('visible', 'true');
+  }
+
+  function shakePoster(posterId) {
+    const entry = posterEntries[posterId];
+    if (!entry || !entry.group) return;
+    const obj = entry.group.object3D;
+    const axis = entry.slot.axis || 'x';
+    const baseVal = axis === 'z' ? entry.slot.z : entry.slot.x;
+    const start = performance.now();
+    (function step() {
+      const elapsed = performance.now() - start;
+      if (elapsed < 380) {
+        const offset = Math.sin(elapsed * 0.085) * 0.075 * (1 - elapsed / 380);
+        if (axis === 'z') obj.position.z = baseVal + offset;
+        else obj.position.x = baseVal + offset;
+        requestAnimationFrame(step);
+      } else {
+        if (axis === 'z') obj.position.z = baseVal;
+        else obj.position.x = baseVal;
+      }
+    })();
+  }
+
+  function setQuestionById(qId) {
+    if (!contentData) return false;
+    const found = contentData.questions.find(function (item) {
+      return item.id.toLowerCase() === String(qId || '').toLowerCase();
+    });
+    if (!found) return false;
+    gameState.current = found;
+    gameState.status = 'asking';
+    gameState.lastPickedPoster = null;
+    clearAllPosterHighlights();
+    renderHtmlHud();
+    return true;
+  }
+
+  function pickNextQuestion(playClickSound) {
+    if (!contentData || !contentData.questions.length) return;
+    const prevId = gameState.current ? gameState.current.id : null;
+    if (!gameState.bag.length) refillQuestionBag(prevId);
+    let nextId = gameState.bag.pop();
+    if (nextId === prevId && gameState.bag.length) {
+      gameState.bag.unshift(nextId);
+      nextId = gameState.bag.pop();
+    }
+    setQuestionById(nextId);
+    if (playClickSound) playSound('click');
+  }
+
+  // Xu ly chon poster (khong phong to — cham la chon dap an!)
+  function selectPoster(posterId, cursorEl) {
+    if (!contentData || !gameState.current) return null;
+    const entry = posterEntries[posterId];
+    if (!entry) return null;
+    const poster = entry.poster;
+
+    // Neu da tra loi dung cau hien tai, giu nguyen thong bao khen cho toi khi bam Cau tiep theo / Doi cau
+    if (gameState.status === 'correct') return 'already-correct';
+
+    const isCorrect = poster.id === gameState.current.posterId;
+    gameState.lastPickedPoster = poster;
+
+    if (isCorrect) {
+      gameState.status = 'correct';
+      gameState.solvedIds.add(gameState.current.id);
+      clearAllPosterHighlights();
+      setPosterGlow(poster.id, '#22C55E', 'correct');
+      playSound('correct');
+      pulseHaptic(cursorEl, 0.55, 90);
+      renderHtmlHud();
+      return 'correct';
+    } else {
+      gameState.status = 'wrong';
+      setPosterGlow(poster.id, '#EF4444', 'wrong');
+      shakePoster(poster.id);
+      playSound('wrong');
+      pulseHaptic(cursorEl, 0.9, 180);
+      renderHtmlHud();
+      setTimeout(function () {
+        if (posterEntries[poster.id] && posterEntries[poster.id].highlightState === 'wrong') {
+          posterEntries[poster.id].highlightState = 'idle';
+          posterEntries[poster.id].glow.setAttribute('visible', 'false');
+        }
+      }, 950);
+      return 'wrong';
     }
   }
 
   // Thanh phan di chuyen va xoay cho Desktop (WASD), Mobile (touch pad) va Meta Quest (2 can analog)
   AFRAME.registerComponent('gallery-rig', {
     schema: {
-      moveSpeed: { type: 'number', default: 3.6 },
+      moveSpeed: { type: 'number', default: 3.8 },
       turnSpeed: { type: 'number', default: 90 }
     },
     init: function () {
       this.rig = this.el;
       this.cam = this.el.querySelector('[camera]');
-      this.forward = new THREE.Vector3();
-      this.right = new THREE.Vector3();
-      this.up = new THREE.Vector3(0, 1, 0);
       this.quat = new THREE.Quaternion();
       this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
       const leftHand = document.getElementById('leftHand');
       const rightHand = document.getElementById('rightHand');
-
       if (leftHand) {
         leftHand.addEventListener('thumbstickmoved', function (evt) {
           inputState.vrLeftStick.x = evt.detail.x || 0;
@@ -487,12 +766,8 @@
     },
     tick: function (time, deltaMs) {
       if (!deltaMs || !this.cam) return;
-      // Khong di chuyen khi dang mo modal 2D
-      if (document.querySelector('.modal-backdrop.open')) return;
-
       const dt = Math.min(deltaMs / 1000, 0.05);
 
-      // Xoay muot bang can phai Meta Quest (hoac phim Q/E)
       let turnAxis = 0;
       if (Math.abs(inputState.vrRightStick.x) > 0.18) {
         turnAxis = inputState.vrRightStick.x;
@@ -505,7 +780,6 @@
         this.rig.object3D.rotation.y -= THREE.MathUtils.degToRad(this.data.turnSpeed * turnAxis * dt);
       }
 
-      // Tong hop vector di chuyen (WASD + mui ten + touch + can trai Quest)
       let moveX = 0;
       let moveZ = 0;
       if (inputState.keys['KeyW'] || inputState.keys['ArrowUp']) moveZ -= 1;
@@ -528,233 +802,578 @@
         moveZ /= len;
       }
 
-      // Lay huong nhin ngang cua camera trong he toa do the gioi
       this.cam.object3D.getWorldQuaternion(this.quat);
       this.euler.setFromQuaternion(this.quat, 'YXZ');
       const yaw = this.euler.y;
-
       const sinY = Math.sin(yaw);
       const cosY = Math.cos(yaw);
 
-      // Tien (-Z local) -> (-sinY, -cosY); Phai (+X local) -> (cosY, -sinY)
       const dx = (moveX * cosY + moveZ * sinY) * this.data.moveSpeed * dt;
       const dz = (-moveX * sinY + moveZ * cosY) * this.data.moveSpeed * dt;
 
       const pos = this.rig.object3D.position;
-      const nx = THREE.MathUtils.clamp(pos.x + dx, -ROOM.w / 2 + 1.15, ROOM.w / 2 - 1.15);
-      const nz = THREE.MathUtils.clamp(pos.z + dz, ROOM.zMin + 1.25, ROOM.zMax - 0.75);
-
-      pos.x = nx;
-      pos.z = nz;
+      pos.x = THREE.MathUtils.clamp(pos.x + dx, -ROOM.w / 2 + 1.15, ROOM.w / 2 - 1.15);
+      pos.z = THREE.MathUtils.clamp(pos.z + dz, ROOM.zMin + 1.25, ROOM.zMax - 0.75);
     }
   });
 
-  // Mo / dong bang phong to 3D khi deo kinh VR Meta Quest
-  function toggleVRZoom(texture, width, height, id) {
-    const viewer = document.getElementById('vrZoomViewer');
-    const plane = document.getElementById('vrZoomPlane');
-    const frame = document.getElementById('vrZoomFrame');
-    if (!viewer || !plane || !frame) return;
+  // ===== TRANG TRI STEM & MAU SAC STEAM FOR ALL (KHONG CHE POSTER, KHONG CHOI, XOAY CHAM) =====
+  function createGear3D(parent, x, y, z, radius, teeth, color, durMs, dirSign) {
+    const g = createEl('a-entity', {
+      position: x + ' ' + y + ' ' + z,
+      animation: 'property: rotation; to: 0 0 ' + (360 * dirSign) + '; dur: ' + durMs + '; loop: true; easing: linear'
+    }, parent);
 
-    const currentId = viewer.dataset.activeId || '';
-    if (viewer.getAttribute('visible') === true && currentId === id) {
-      viewer.setAttribute('visible', 'false');
-      viewer.dataset.activeId = '';
-      return;
+    // Vanh ngoai & loi giua cua banh rang
+    createEl('a-torus', {
+      radius: (radius * 0.78).toFixed(3),
+      'radius-tubular': (radius * 0.18).toFixed(3),
+      'segments-radial': 10,
+      'segments-tubular': 28,
+      material: 'color: ' + color + '; roughness: 0.45; metalness: 0.08'
+    }, g);
+
+    createEl('a-cylinder', {
+      radius: (radius * 0.28).toFixed(3),
+      height: (radius * 0.28).toFixed(3),
+      rotation: '90 0 0',
+      'segments-radial': 16,
+      material: 'color: #FFFFFF; roughness: 0.5'
+    }, g);
+
+    // 4 nan hoa banh rang
+    for (let s = 0; s < 4; s++) {
+      createEl('a-box', {
+        width: (radius * 1.4).toFixed(3),
+        height: (radius * 0.14).toFixed(3),
+        depth: (radius * 0.18).toFixed(3),
+        rotation: '0 0 ' + (s * 45),
+        material: 'color: ' + color + '; roughness: 0.45'
+      }, g);
     }
 
-    plane.setAttribute('width', width);
-    plane.setAttribute('height', height);
-    frame.setAttribute('width', width + 0.12);
-    frame.setAttribute('height', height + 0.12);
-    setPlaneTexture(plane, texture);
-    viewer.setAttribute('visible', 'true');
-    viewer.dataset.activeId = id;
-  }
-
-  function closeVRZoom() {
-    const viewer = document.getElementById('vrZoomViewer');
-    if (viewer) {
-      viewer.setAttribute('visible', 'false');
-      viewer.dataset.activeId = '';
+    // Cac rang banh rang xung quanh
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      const deg = (i / teeth) * 360;
+      const dist = radius * 1.02;
+      createEl('a-box', {
+        width: (radius * 0.24).toFixed(3),
+        height: (radius * 0.24).toFixed(3),
+        depth: (radius * 0.24).toFixed(3),
+        position: (Math.cos(a) * dist).toFixed(3) + ' ' + (Math.sin(a) * dist).toFixed(3) + ' 0',
+        rotation: '0 0 ' + deg.toFixed(1),
+        material: 'color: ' + color + '; roughness: 0.45'
+      }, g);
     }
+    return g;
   }
 
-  // Mo lightbox 2D tren may tinh / dien thoai
-  function openPosterModal(poster) {
-    const modal = document.getElementById('posterModal');
-    const img = document.getElementById('posterModalImg');
-    const badge = document.getElementById('posterModalBadge');
-    const title = document.getElementById('posterModalTitle');
-    if (!modal || !img) return;
+  function createHangingAtom(parent, x, y, z, scale, durMs) {
+    const holder = createEl('a-entity', { position: x + ' ' + y + ' ' + z }, parent);
+    // Day treo len tran (y = 5.2)
+    const rodLen = Math.max(0.2, ROOM.h - y - 0.55 * scale);
+    createEl('a-cylinder', {
+      radius: '0.012',
+      height: rodLen.toFixed(2),
+      position: '0 ' + (0.55 * scale + rodLen / 2).toFixed(2) + ' 0',
+      material: 'shader: flat; color: #C1D3E6'
+    }, holder);
 
-    const imgPath = '../' + (LANG === 'en' ? poster.img_en : poster.img_vi);
-    const titleText = LANG === 'en' ? poster.title_en : poster.title_vi;
-    img.src = imgPath;
-    img.alt = poster.number + ' - ' + titleText;
-    badge.textContent = poster.number;
-    badge.style.background = poster.accent || '#D63A80';
-    title.textContent = titleText;
-    modal.classList.add('open');
-  }
+    const spin = createEl('a-entity', {
+      scale: scale + ' ' + scale + ' ' + scale,
+      animation: 'property: rotation; to: 0 360 0; dur: ' + durMs + '; loop: true; easing: linear'
+    }, holder);
 
-  function openQuestionsModal() {
-    const modal = document.getElementById('questionsModal');
-    if (modal) modal.classList.add('open');
-  }
+    // Hat nhan 4 mau STEAM for ALL
+    const coreOffsets = [
+      [0.09, 0.06, 0.05, PALETTE.pink],
+      [-0.09, 0.05, -0.05, PALETTE.blue],
+      [0.04, -0.09, -0.06, PALETTE.yellow],
+      [-0.05, -0.06, 0.09, PALETTE.orange]
+    ];
+    coreOffsets.forEach(function (n) {
+      createEl('a-sphere', {
+        radius: '0.14',
+        'segments-width': 16,
+        'segments-height': 12,
+        position: n[0] + ' ' + n[1] + ' ' + n[2],
+        material: 'color: ' + n[3] + '; roughness: 0.35'
+      }, spin);
+    });
 
-  function closeAllModals() {
-    document.querySelectorAll('.modal-backdrop.open').forEach(function (el) {
-      el.classList.remove('open');
+    // 3 quy dao nghieng + electron nho
+    const orbits = [
+      { rot: '25 0 20', col: PALETTE.blue, eCol: PALETTE.yellow },
+      { rot: '-35 55 -20', col: PALETTE.pink, eCol: PALETTE.orange },
+      { rot: '55 -40 45', col: PALETTE.orange, eCol: PALETTE.blue }
+    ];
+    orbits.forEach(function (o) {
+      const ring = createEl('a-entity', { rotation: o.rot }, spin);
+      createEl('a-torus', {
+        radius: '0.88',
+        'radius-tubular': '0.024',
+        'segments-radial': 8,
+        'segments-tubular': 36,
+        material: 'color: ' + o.col + '; roughness: 0.4'
+      }, ring);
+      createEl('a-sphere', {
+        radius: '0.075',
+        position: '0.88 0 0',
+        material: 'color: ' + o.eCol + '; roughness: 0.35'
+      }, ring);
+      createEl('a-sphere', {
+        radius: '0.065',
+        position: '-0.88 0 0',
+        material: 'color: #FFFFFF; roughness: 0.3'
+      }, ring);
     });
   }
 
-  // Xu ly tuong tac khi click chuot / cham tay / bam tia laser Quest
-  function handlePosterActivate(sceneEl, poster) {
-    if (inputState.wasDrag) return;
-    if (sceneEl.is('vr-mode')) {
-      const tex = posterTextures[poster.id];
-      if (tex) toggleVRZoom(tex, 2.56, 1.44, poster.id);
+  function createHangingPlanet(parent, x, y, z, durMs) {
+    const holder = createEl('a-entity', { position: x + ' ' + y + ' ' + z }, parent);
+    const rodLen = Math.max(0.2, ROOM.h - y - 0.45);
+    createEl('a-cylinder', {
+      radius: '0.012',
+      height: rodLen.toFixed(2),
+      position: '0 ' + (0.45 + rodLen / 2).toFixed(2) + ' 0',
+      material: 'shader: flat; color: #C1D3E6'
+    }, holder);
+
+    const spin = createEl('a-entity', {
+      animation: 'property: rotation; to: 0 360 0; dur: ' + durMs + '; loop: true; easing: linear'
+    }, holder);
+
+    // Hanh tinh xanh STEAM for ALL + vanh dai vang cam
+    createEl('a-sphere', {
+      radius: '0.44',
+      'segments-width': 22,
+      'segments-height': 16,
+      material: 'color: ' + PALETTE.blue + '; roughness: 0.4'
+    }, spin);
+    createEl('a-torus', {
+      radius: '0.78',
+      'radius-tubular': '0.055',
+      rotation: '72 20 15',
+      'segments-radial': 8,
+      'segments-tubular': 42,
+      material: 'color: ' + PALETTE.yellow + '; roughness: 0.45'
+    }, spin);
+    createEl('a-torus', {
+      radius: '0.94',
+      'radius-tubular': '0.025',
+      rotation: '72 20 15',
+      'segments-radial': 8,
+      'segments-tubular': 42,
+      material: 'color: ' + PALETTE.orange + '; roughness: 0.45'
+    }, spin);
+    // Mat trang hong nho quay quanh
+    createEl('a-sphere', {
+      radius: '0.12',
+      position: '1.12 0.22 0.15',
+      material: 'color: ' + PALETTE.pink + '; roughness: 0.4'
+    }, spin);
+  }
+
+  function createHangingGearsMobile(parent, x, y, z) {
+    const holder = createEl('a-entity', { position: x + ' ' + y + ' ' + z, rotation: '0 -24 0' }, parent);
+    const rodLen = Math.max(0.2, ROOM.h - y - 0.45);
+    createEl('a-cylinder', {
+      radius: '0.012',
+      height: rodLen.toFixed(2),
+      position: '0 ' + (0.45 + rodLen / 2).toFixed(2) + ' 0',
+      material: 'shader: flat; color: #C1D3E6'
+    }, holder);
+
+    createGear3D(holder, -0.34, 0.02, 0, 0.42, 10, PALETTE.orange, 26000, 1);
+    createGear3D(holder, 0.34, 0.22, 0.04, 0.30, 8, PALETTE.pink, 20000, -1);
+    createGear3D(holder, 0.24, -0.36, -0.04, 0.26, 8, PALETTE.yellow, 18000, -1);
+  }
+
+  function createHangingGeoCluster(parent, x, y, z, durMs) {
+    const holder = createEl('a-entity', { position: x + ' ' + y + ' ' + z }, parent);
+    const rodLen = Math.max(0.2, ROOM.h - y - 0.42);
+    createEl('a-cylinder', {
+      radius: '0.012',
+      height: rodLen.toFixed(2),
+      position: '0 ' + (0.42 + rodLen / 2).toFixed(2) + ' 0',
+      material: 'shader: flat; color: #C1D3E6'
+    }, holder);
+
+    const spin = createEl('a-entity', {
+      animation: 'property: rotation; to: 0 360 0; dur: ' + durMs + '; loop: true; easing: linear'
+    }, holder);
+
+    // Thanh ngang nhe treo 4 khoi hinh hoc mau STEAM for ALL
+    createEl('a-cylinder', {
+      radius: '0.016',
+      height: '1.9',
+      rotation: '0 0 90',
+      position: '0 0.28 0',
+      material: 'shader: flat; color: #B5C9DE'
+    }, spin);
+    createEl('a-cylinder', {
+      radius: '0.016',
+      height: '1.5',
+      rotation: '90 0 0',
+      position: '0 0.28 0',
+      material: 'shader: flat; color: #B5C9DE'
+    }, spin);
+
+    createEl('a-octahedron', {
+      radius: '0.26',
+      position: '-0.86 -0.05 0',
+      material: 'color: ' + PALETTE.pink + '; roughness: 0.4',
+      animation: 'property: rotation; to: 360 360 0; dur: 22000; loop: true; easing: linear'
+    }, spin);
+    createEl('a-icosahedron', {
+      radius: '0.25',
+      position: '0.86 -0.08 0',
+      material: 'color: ' + PALETTE.blue + '; roughness: 0.4',
+      animation: 'property: rotation; to: -360 360 0; dur: 24000; loop: true; easing: linear'
+    }, spin);
+    createEl('a-dodecahedron', {
+      radius: '0.24',
+      position: '0 -0.10 0.68',
+      material: 'color: ' + PALETTE.yellow + '; roughness: 0.4',
+      animation: 'property: rotation; to: 0 360 360; dur: 26000; loop: true; easing: linear'
+    }, spin);
+    createEl('a-torus', {
+      radius: '0.22',
+      'radius-tubular': '0.065',
+      position: '0 -0.06 -0.68',
+      material: 'color: ' + PALETTE.orange + '; roughness: 0.4',
+      animation: 'property: rotation; to: 360 0 360; dur: 25000; loop: true; easing: linear'
+    }, spin);
+  }
+
+  function createCornerPedestal(parent, x, z, accentColor, shapeType) {
+    const g = createEl('a-entity', { position: x + ' 0 ' + z }, parent);
+    createEl('a-cylinder', {
+      radius: '0.44',
+      height: '0.84',
+      'segments-radial': 24,
+      position: '0 0.42 0',
+      material: 'color: #FFFFFF; roughness: 0.85'
+    }, g);
+    createEl('a-cylinder', {
+      radius: '0.46',
+      height: '0.08',
+      'segments-radial': 24,
+      position: '0 0.84 0',
+      material: 'color: ' + accentColor + '; roughness: 0.45'
+    }, g);
+    createEl('a-cylinder', {
+      radius: '0.46',
+      height: '0.06',
+      'segments-radial': 24,
+      position: '0 0.03 0',
+      material: 'color: #D2DFEC; roughness: 0.85'
+    }, g);
+
+    const topper = createEl('a-entity', {
+      position: '0 1.32 0',
+      animation: 'property: rotation; to: 0 360 0; dur: 24000; loop: true; easing: linear'
+    }, g);
+
+    if (shapeType === 'octa') {
+      createEl('a-octahedron', {
+        radius: '0.26',
+        material: 'color: ' + accentColor + '; roughness: 0.35'
+      }, topper);
+      createEl('a-torus', {
+        radius: '0.38',
+        'radius-tubular': '0.022',
+        rotation: '65 20 0',
+        material: 'color: ' + PALETTE.yellow + '; roughness: 0.4'
+      }, topper);
+    } else if (shapeType === 'rings') {
+      createEl('a-torus', {
+        radius: '0.32',
+        'radius-tubular': '0.035',
+        rotation: '25 0 0',
+        material: 'color: ' + PALETTE.blue + '; roughness: 0.4'
+      }, topper);
+      createEl('a-torus', {
+        radius: '0.24',
+        'radius-tubular': '0.035',
+        rotation: '-40 60 0',
+        material: 'color: ' + PALETTE.pink + '; roughness: 0.4'
+      }, topper);
+      createEl('a-sphere', {
+        radius: '0.11',
+        material: 'color: ' + PALETTE.orange + '; roughness: 0.35'
+      }, topper);
+    } else if (shapeType === 'gear') {
+      createGear3D(topper, 0, 0, 0, 0.28, 8, accentColor, 20000, 1);
     } else {
-      openPosterModal(poster);
+      createEl('a-dodecahedron', {
+        radius: '0.25',
+        material: 'color: ' + accentColor + '; roughness: 0.35'
+      }, topper);
+      createEl('a-torus', {
+        radius: '0.36',
+        'radius-tubular': '0.02',
+        rotation: '75 -30 0',
+        material: 'color: ' + PALETTE.blue + '; roughness: 0.4'
+      }, topper);
     }
   }
 
-  function handleBoardActivate(sceneEl) {
-    if (inputState.wasDrag) return;
-    if (sceneEl.is('vr-mode')) {
-      if (boardCanvasTexture) toggleVRZoom(boardCanvasTexture, 2.5, 1.79, 'BOARD');
-    } else {
-      openQuestionsModal();
-    }
-  }
+  function buildDecor(sceneEl) {
+    const root = document.getElementById('decorRoot');
+    if (!root) return;
 
-  // Ho tro tham so URL de chup anh hoac chia se truc tiep (?focus=P05 hoac ?pos=x,y,z&yaw=deg)
-  function applyInitialCameraView() {
-    const params = new URLSearchParams(window.location.search);
-    const rig = document.getElementById('rig');
-    if (!rig) return;
+    // 1. Dai mau 4 sac STEAM for ALL chay tren cao (y = 5.02) va chi mau thap duoi poster (y = 0.48)
+    const wallBands = [
+      // Tuong sau (z = -10.98)
+      { x: 0, z: -10.97, ry: 0, len: 18.4 },
+      // Tuong loi vao (z = +12.57)
+      { x: 0, z: 12.57, ry: 180, len: 18.4 },
+      // Tuong trai (x = -9.27)
+      { x: -9.27, z: 0.8, ry: 90, len: 23.4 },
+      // Tuong phai (x = +9.27)
+      { x: 9.27, z: 0.8, ry: -90, len: 23.4 }
+    ];
+    const fourColors = [PALETTE.pink, PALETTE.blue, PALETTE.yellow, PALETTE.orange];
 
-    const focus = params.get('focus');
-    if (focus) {
-      const idx = parseInt(focus.replace(/^P/i, ''), 10) - 1;
-      if (idx >= 0 && idx < POSTER_SLOTS.length) {
-        const slot = POSTER_SLOTS[idx];
-        const rad = THREE.MathUtils.degToRad(slot.ry);
-        // Dung cach mat truoc poster 3.15 m va nhin thang vao tam poster
-        const dist = 3.15;
-        const px = slot.x + Math.sin(rad) * dist;
-        const pz = slot.z + Math.cos(rad) * dist;
-        rig.object3D.position.set(px, 0, pz);
-        rig.object3D.rotation.set(0, rad, 0);
-        return;
-      }
-    }
+    wallBands.forEach(function (wb) {
+      const g = createEl('a-entity', {
+        position: wb.x + ' 0 ' + wb.z,
+        rotation: '0 ' + wb.ry + ' 0'
+      }, root);
+      const seg = wb.len / 4;
 
-    const posStr = params.get('pos');
-    if (posStr) {
-      const p = posStr.split(',').map(Number);
-      if (p.length === 3 && p.every(Number.isFinite)) {
-        rig.object3D.position.set(p[0], p[1], p[2]);
-      }
-    }
-    const yawStr = params.get('yaw');
-    if (yawStr !== null && Number.isFinite(Number(yawStr))) {
-      rig.object3D.rotation.set(0, THREE.MathUtils.degToRad(Number(yawStr)), 0);
-    }
-  }
+      // Mang mau chan tuong pastel diu ben duoi poster (y = 0.16 .. 0.46)
+      createEl('a-plane', {
+        width: wb.len.toFixed(2),
+        height: '0.32',
+        position: '0 0.32 0.004',
+        material: 'shader: flat; color: #E8F2FC'
+      }, g);
 
-  // Cap nhat giao dien HUD va Modal 21 cau hoi tu noi-dung.json
-  function hydrateUI(data) {
-    const ui = data.ui[LANG];
-    const b = data.board[LANG];
-
-    document.title = data.title[LANG];
-    const hintEl = document.getElementById('hudHint');
-    if (hintEl) hintEl.textContent = ui.enterVrHint;
-
-    const qBtn = document.getElementById('openQuestionsBtn');
-    if (qBtn) qBtn.textContent = ui.questionsBtn;
-
-    const closePosterBtn = document.getElementById('closePosterBtn');
-    if (closePosterBtn) closePosterBtn.textContent = ui.closeBtn;
-    const zoomHint = document.getElementById('posterZoomHint');
-    if (zoomHint) zoomHint.textContent = ui.zoomHint;
-
-    const closeQBtn = document.getElementById('closeQuestionsBtn');
-    if (closeQBtn) closeQBtn.textContent = ui.closeBtn;
-
-    const qmTitle = document.getElementById('qmTitle');
-    const qmSub = document.getElementById('qmSub');
-    const qmRule = document.getElementById('qmRule');
-    const qmList = document.getElementById('qmList');
-
-    if (qmTitle) qmTitle.textContent = b.heading;
-    if (qmSub) qmSub.textContent = b.subtitle + ' · ' + b.questionsHeading;
-    if (qmRule) {
-      qmRule.innerHTML = '';
-      const strong = document.createElement('strong');
-      strong.textContent = b.ruleLabel + ' ';
-      qmRule.appendChild(strong);
-      qmRule.appendChild(document.createTextNode(b.rule));
-    }
-    if (qmList) {
-      qmList.innerHTML = '';
-      data.questions.forEach(function (q) {
-        const item = document.createElement('div');
-        item.className = 'q-item' + (/^1[012]/.test(q.id) ? ' num-q' : '');
-
-        const code = document.createElement('span');
-        code.className = 'q-code';
-        code.textContent = q.id;
-
-        const txt = document.createElement('span');
-        txt.textContent = q[LANG];
-
-        item.appendChild(code);
-        item.appendChild(txt);
-        qmList.appendChild(item);
+      fourColors.forEach(function (col, idx) {
+        const cx = -wb.len / 2 + seg * (idx + 0.5);
+        // Dai tren cao
+        createEl('a-plane', {
+          width: seg.toFixed(2),
+          height: '0.16',
+          position: cx.toFixed(2) + ' 5.02 0.008',
+          material: 'shader: flat; color: ' + col
+        }, g);
+        // Chi mau mong phia duoi poster (y = 0.49 — duoi han khung poster y = 0.63)
+        createEl('a-plane', {
+          width: seg.toFixed(2),
+          height: '0.055',
+          position: cx.toFixed(2) + ' 0.49 0.008',
+          material: 'shader: flat; color: ' + col
+        }, g);
       });
-    }
+    });
+
+    // 2. Hoa tiet hinh hoc phang diu nhe o phan tuong cao phia tren bien poster (y = 4.05, khong cham poster)
+    const upperWallAccents = [
+      // Tuong trai (x = -9.26, ry = 90)
+      { x: -9.26, y: 4.08, z: 6.45, ry: 90, kind: 'circle', r: 0.34, col: '#FDE4F0' },
+      { x: -9.26, y: 4.18, z: 4.30, ry: 90, kind: 'ring', r: 0.28, col: PALETTE.orange },
+      { x: -9.26, y: 4.08, z: 2.15, ry: 90, kind: 'circle', r: 0.34, col: '#E1F3FC' },
+      { x: -9.26, y: 4.18, z: 0.00, ry: 90, kind: 'ring', r: 0.28, col: PALETTE.pink },
+      { x: -9.26, y: 4.08, z: -2.15, ry: 90, kind: 'circle', r: 0.34, col: '#FFF7CE' },
+      { x: -9.26, y: 4.18, z: -4.30, ry: 90, kind: 'ring', r: 0.28, col: PALETTE.blue },
+      { x: -9.26, y: 4.08, z: -6.45, ry: 90, kind: 'circle', r: 0.34, col: '#FCEADA' },
+      // Tuong phai (x = +9.26, ry = -90)
+      { x: 9.26, y: 4.08, z: -6.45, ry: -90, kind: 'circle', r: 0.34, col: '#FDE4F0' },
+      { x: 9.26, y: 4.18, z: -4.30, ry: -90, kind: 'ring', r: 0.28, col: PALETTE.blue },
+      { x: 9.26, y: 4.08, z: -2.15, ry: -90, kind: 'circle', r: 0.34, col: '#E1F3FC' },
+      { x: 9.26, y: 4.18, z: 0.00, ry: -90, kind: 'ring', r: 0.28, col: PALETTE.orange },
+      { x: 9.26, y: 4.08, z: 2.15, ry: -90, kind: 'circle', r: 0.34, col: '#FFF7CE' },
+      { x: 9.26, y: 4.18, z: 4.30, ry: -90, kind: 'ring', r: 0.28, col: PALETTE.pink },
+      { x: 9.26, y: 4.08, z: 6.45, ry: -90, kind: 'circle', r: 0.34, col: '#FCEADA' }
+    ];
+    upperWallAccents.forEach(function (a) {
+      if (a.kind === 'circle') {
+        createEl('a-circle', {
+          radius: a.r,
+          segments: 28,
+          position: a.x + ' ' + a.y + ' ' + a.z,
+          rotation: '0 ' + a.ry + ' 0',
+          material: 'shader: flat; color: ' + a.col
+        }, root);
+      } else {
+        createEl('a-ring', {
+          'radius-inner': (a.r * 0.68).toFixed(2),
+          'radius-outer': a.r.toFixed(2),
+          'segments-theta': 28,
+          position: a.x + ' ' + a.y + ' ' + a.z,
+          rotation: '0 ' + a.ry + ' 0',
+          material: 'shader: flat; color: ' + a.col + '; opacity: 0.55; transparent: true'
+        }, root);
+      }
+    });
+
+    // 3. Vong tron trang tri phang giua san loi di (khong can duong di)
+    [5.2, 0.2, -4.8].forEach(function (zPos, idx) {
+      const col = fourColors[idx % fourColors.length];
+      createEl('a-ring', {
+        'radius-inner': '0.92',
+        'radius-outer': '1.02',
+        'segments-theta': 40,
+        rotation: '-90 0 0',
+        position: '0 0.008 ' + zPos,
+        material: 'shader: flat; color: ' + col + '; opacity: 0.48; transparent: true'
+      }, root);
+      createEl('a-circle', {
+        radius: '0.24',
+        segments: 24,
+        rotation: '-90 0 0',
+        position: '0 0.009 ' + zPos,
+        material: 'shader: flat; color: ' + fourColors[(idx + 2) % 4] + '; opacity: 0.45; transparent: true'
+      }, root);
+    });
+
+    // 4. Gan day du 11 hinh hoa STEM mau (E01..E11.png) vao khoang tuong trong giua poster & goc phong
+    // Gom theo tep de moi PNG chi giai ma 1 lan tren GPU (nhe cho kinh Meta Quest)
+    const elementPlacements = [
+      // Tuong trai (ry = 90)
+      { file: 'E01.png', x: -9.24, y: 1.56, z: 10.05, ry: 90, w: 1.17, h: 2.20, halo: '#FDE8F2', haloR: 1.05 },
+      { file: 'E02.png', x: -9.24, y: 1.48, z: 4.30, ry: 90, w: 0.72, h: 1.56 },
+      { file: 'E03.png', x: -9.24, y: 1.50, z: 0.00, ry: 90, w: 0.66, h: 1.62 },
+      { file: 'E08.png', x: -9.24, y: 1.48, z: -4.30, ry: 90, w: 0.69, h: 1.58 },
+      { file: 'E05.png', x: -9.24, y: 1.50, z: -9.48, ry: 90, w: 1.24, h: 1.87, halo: '#E3F4FC', haloR: 0.98 },
+      // Tuong sau (ry = 0) — giua poster & hai ben banner tren cao
+      { file: 'E06.png', x: -4.30, y: 1.40, z: -10.94, ry: 0, w: 0.75, h: 1.30 },
+      { file: 'E07.png', x: 0.00, y: 1.66, z: -10.94, ry: 0, w: 0.80, h: 0.79, halo: '#FFF8D4', haloR: 0.48 },
+      { file: 'E04.png', x: 4.30, y: 1.48, z: -10.94, ry: 0, w: 0.74, h: 1.57 },
+      { file: 'E09.png', x: -6.85, y: 4.08, z: -10.94, ry: 0, w: 1.46, h: 1.48 },
+      { file: 'E10.png', x: 6.85, y: 4.08, z: -10.94, ry: 0, w: 1.50, h: 1.48 },
+      // Tuong phai (ry = -90)
+      { file: 'E11.png', x: 9.24, y: 1.54, z: -9.48, ry: -90, w: 1.52, h: 1.52, halo: '#FEF0E4', haloR: 0.95 },
+      { file: 'E06.png', x: 9.24, y: 1.40, z: -4.30, ry: -90, w: 0.75, h: 1.30 },
+      { file: 'E07.png', x: 9.24, y: 1.66, z: 0.00, ry: -90, w: 0.80, h: 0.79, halo: '#FFF8D4', haloR: 0.48 },
+      { file: 'E02.png', x: 9.24, y: 1.48, z: 4.30, ry: -90, w: 0.72, h: 1.56 },
+      { file: 'E04.png', x: 9.24, y: 1.56, z: 10.05, ry: -90, w: 1.04, h: 2.20, halo: '#E3F4FC', haloR: 1.02 },
+      // Tuong loi vao phia sau lung (ry = 180)
+      { file: 'E09.png', x: -6.15, y: 2.55, z: 12.54, ry: 180, w: 1.75, h: 1.77 },
+      { file: 'E11.png', x: 6.15, y: 2.55, z: 12.54, ry: 180, w: 1.75, h: 1.75 }
+    ];
+
+    window.__vrGalleryStatus.totalElements = elementPlacements.length;
+    const loader = new THREE.TextureLoader();
+    const planesByFile = Object.create(null);
+
+    elementPlacements.forEach(function (item) {
+      if (item.halo) {
+        const hx = item.ry === 90 ? item.x - 0.015 : (item.ry === -90 ? item.x + 0.015 : item.x);
+        const hz = item.ry === 0 ? item.z - 0.015 : (item.ry === 180 ? item.z + 0.015 : item.z);
+        createEl('a-circle', {
+          radius: item.haloR,
+          segments: 32,
+          position: hx.toFixed(3) + ' ' + item.y.toFixed(2) + ' ' + hz.toFixed(3),
+          rotation: '0 ' + item.ry + ' 0',
+          material: 'shader: flat; color: ' + item.halo
+        }, root);
+      }
+
+      const plane = createEl('a-plane', {
+        width: item.w.toFixed(2),
+        height: item.h.toFixed(2),
+        position: item.x.toFixed(3) + ' ' + item.y.toFixed(2) + ' ' + item.z.toFixed(3),
+        rotation: '0 ' + item.ry + ' 0',
+        material: 'shader: flat; transparent: true; opacity: 0'
+      }, root);
+
+      if (!planesByFile[item.file]) planesByFile[item.file] = [];
+      planesByFile[item.file].push(plane);
+    });
+
+    Object.keys(planesByFile).forEach(function (file) {
+      const planes = planesByFile[file];
+      function loadElement(attempt) {
+        loader.load(
+          '../element/' + file,
+          function (tex) {
+            applySRGB(tex);
+            applyMaxAnisotropy(sceneEl, tex);
+            planes.forEach(function (pl) {
+              setPlaneTexture(pl, tex, { transparent: true, alphaTest: 0.04 });
+              window.__vrGalleryStatus.loadedElements += 1;
+            });
+          },
+          undefined,
+          function () {
+            if (attempt < 2) {
+              setTimeout(function () { loadElement(attempt + 1); }, 250);
+            } else {
+              planes.forEach(function () {
+                window.__vrGalleryStatus.failedElements.push(file);
+              });
+            }
+          }
+        );
+      }
+      loadElement(0);
+    });
+
+    // 5. Cum treo tran 3D STEM xoay cham (y = 4.18 .. 4.48 m — cao han tam mat, khong che banner hay poster)
+    createHangingAtom(root, 0, 4.24, 3.8, 0.88, 30000);
+    createHangingPlanet(root, -3.7, 4.18, -2.5, 34000);
+    createHangingGearsMobile(root, 3.7, 4.18, -2.5);
+    createHangingGeoCluster(root, 0, 4.52, -4.8, 32000);
+    createHangingAtom(root, -4.9, 4.28, 5.4, 0.58, 36000);
+    createHangingAtom(root, 4.9, 4.28, 5.4, 0.58, 38000);
+
+    // 6. 2 be hinh hoc nho gon o 2 goc loi vao (khong che goc poster tuong sau)
+    createCornerPedestal(root, -8.3, 11.4, PALETTE.orange, 'gear');
+    createCornerPedestal(root, 8.3, 11.4, PALETTE.pink, 'octa');
   }
 
-  // Dung 12 poster va bang cau hoi vao canh 3D tu noi-dung.json
+  // Dung 12 poster va cac thanh phan canh 3D tu noi-dung.json
   function buildGallery(sceneEl, data) {
     // 1. Ap hoa van san terrazzo
     const floorEl = document.getElementById('galleryFloor');
     if (floorEl) {
-      const floorTex = createFloorTexture(sceneEl);
-      setPlaneTexture(floorEl, floorTex, false);
+      setPlaneTexture(floorEl, createFloorTexture(sceneEl), { transparent: false });
     }
 
-    // 2. Ap banner tieu de phia tren tuong sau
+    // 2. Banner tieu de tuong sau & mural luat choi tuong loi vao
     const bannerEl = document.getElementById('hallBanner');
     if (bannerEl) {
       setPlaneTexture(bannerEl, createHallBannerTexture(sceneEl, LANG));
     }
+    const welcomeEl = document.getElementById('welcomeMural');
+    if (welcomeEl) {
+      setPlaneTexture(welcomeEl, createWelcomeMuralTexture(sceneEl, data, LANG));
+    }
 
-    // 3. Dung Bang cau hoi tai loi vao (khong dap an)
-    const boardFront = document.getElementById('questionBoardFront');
-    const boardBack = document.getElementById('questionBoardBack');
-    if (boardFront) {
-      boardCanvasTexture = createQuestionBoardTexture(sceneEl, data, LANG);
-      setPlaneTexture(boardFront, boardCanvasTexture);
-      boardFront.addEventListener('click', function () {
-        handleBoardActivate(sceneEl);
+    // 3. Trang tri STEM & mau sac STEAM for ALL
+    buildDecor(sceneEl);
+
+    // 4. Gan texture va su kien cho 2 nut 3D tren HUD camera kinh Quest
+    const g = data.game[LANG];
+    const vrBtnNew = document.getElementById('vrBtnNewQ');
+    const vrBtnNext = document.getElementById('vrBtnNextQ');
+    if (vrBtnNew) {
+      setPlaneTexture(
+        vrBtnNew,
+        createVRButtonTexture(sceneEl, '↻ ' + g.newQuestionBtn, '#EEF6FD', PALETTE.deepBlue, PALETTE.blue),
+        { transparent: true }
+      );
+      vrBtnNew.addEventListener('click', function () {
+        pickNextQuestion(true);
       });
-      window.__vrGalleryStatus.boardReady = true;
     }
-    if (boardBack) {
-      setPlaneTexture(boardBack, createBoardBackTexture(sceneEl, LANG));
+    if (vrBtnNext) {
+      setPlaneTexture(
+        vrBtnNext,
+        createVRButtonTexture(sceneEl, g.nextQuestionBtn + ' →', PALETTE.pink, '#FFFFFF', null),
+        { transparent: true }
+      );
+      vrBtnNext.addEventListener('click', function () {
+        pickNextQuestion(true);
+      });
     }
 
-    // 4. Gan su kien dong bang phong to VR 3D
-    const vrZoomPlane = document.getElementById('vrZoomPlane');
-    if (vrZoomPlane) {
-      vrZoomPlane.addEventListener('click', closeVRZoom);
-    }
-
-    // 5. Treo du 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m)
+    // 5. Treo du 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) — KHONG phong to, cham = chon dap an
     const container = document.getElementById('postersRoot');
     const loader = new THREE.TextureLoader();
 
@@ -762,78 +1381,113 @@
       const slot = POSTER_SLOTS[index];
       if (!slot || !container) return;
 
-      const group = document.createElement('a-entity');
-      group.setAttribute('id', 'slot-' + poster.id);
-      group.setAttribute('position', slot.x + ' ' + slot.y + ' ' + slot.z);
-      group.setAttribute('rotation', '0 ' + slot.ry + ' 0');
+      const group = createEl('a-entity', {
+        id: 'slot-' + poster.id,
+        position: slot.x + ' ' + slot.y + ' ' + slot.z,
+        rotation: '0 ' + slot.ry + ' 0'
+      }, container);
 
-      // Khung trang thanh lich co bong vien nhe
-      const frame = document.createElement('a-box');
-      frame.setAttribute('width', '3.34');
-      frame.setAttribute('height', '1.94');
-      frame.setAttribute('depth', '0.04');
-      frame.setAttribute('position', '0 0 0');
-      frame.setAttribute('material', 'color: #FFFFFF; roughness: 0.9; metalness: 0');
-      group.appendChild(frame);
+      // Vien sang phan hoi (hover xanh, dung xanh la, sai do cam)
+      const glow = createEl('a-plane', {
+        width: '3.56',
+        height: '2.16',
+        position: '0 0 -0.022',
+        visible: 'false',
+        material: 'shader: flat; color: #1B93C9'
+      }, group);
 
-      // Vien mong bao ngoai tao chieu sau (tach han khoi frame de khong Z-fighting)
-      const rim = document.createElement('a-plane');
-      rim.setAttribute('width', '3.40');
-      rim.setAttribute('height', '2.00');
-      rim.setAttribute('position', '0 0 -0.026');
-      rim.setAttribute('material', 'shader: flat; color: #C0D0E2');
-      group.appendChild(rim);
+      // Khung trang thanh lich
+      createEl('a-box', {
+        width: '3.34',
+        height: '1.94',
+        depth: '0.04',
+        position: '0 0 0',
+        material: 'color: #FFFFFF; roughness: 0.9; metalness: 0'
+      }, group);
+
+      // Vien mong tao chieu sau (khong Z-fighting)
+      createEl('a-plane', {
+        width: '3.40',
+        height: '2.00',
+        position: '0 0 -0.026',
+        material: 'shader: flat; color: #C2D2E4'
+      }, group);
 
       // Dai mau nhan dien phia tren khung poster
-      const topStrip = document.createElement('a-box');
-      topStrip.setAttribute('width', '3.34');
-      topStrip.setAttribute('height', '0.042');
-      topStrip.setAttribute('depth', '0.06');
-      topStrip.setAttribute('position', '0 0.985 0.01');
-      topStrip.setAttribute('material', 'shader: flat; color: ' + (poster.accent || '#1B93C9'));
-      group.appendChild(topStrip);
+      createEl('a-box', {
+        width: '3.34',
+        height: '0.044',
+        depth: '0.06',
+        position: '0 0.985 0.01',
+        material: 'shader: flat; color: ' + (poster.accent || PALETTE.blue)
+      }, group);
 
-      // Mat poster 3.2 x 1.8 m (tach 2.5 cm truoc mat khung de 0 Z-fighting tu moi khoang cach)
-      const plane = document.createElement('a-plane');
-      plane.setAttribute('class', 'interactive poster-plane');
-      plane.setAttribute('data-poster-id', poster.id);
-      plane.setAttribute('width', '3.2');
-      plane.setAttribute('height', '1.8');
-      plane.setAttribute('position', '0 0 0.045');
-      plane.setAttribute('material', 'shader: flat; color: #FFFFFF');
-      plane.addEventListener('click', function () {
-        handlePosterActivate(sceneEl, poster);
+      // Mat poster 3.2 x 1.8 m — cham/click/laser = chon dap an
+      const plane = createEl('a-plane', {
+        class: 'interactive poster-plane',
+        'data-poster-id': poster.id,
+        width: '3.2',
+        height: '1.8',
+        position: '0 0 0.045',
+        material: 'shader: flat; color: #FFFFFF'
+      }, group);
+
+      plane.addEventListener('mouseenter', function () {
+        const entry = posterEntries[poster.id];
+        if (entry && entry.highlightState === 'idle') {
+          setPosterGlow(poster.id, '#1B93C9', 'hover');
+        }
       });
-      group.appendChild(plane);
+      plane.addEventListener('mouseleave', function () {
+        const entry = posterEntries[poster.id];
+        if (entry && entry.highlightState === 'hover') {
+          entry.highlightState = 'idle';
+          entry.glow.setAttribute('visible', 'false');
+        }
+      });
+      plane.addEventListener('click', function (evt) {
+        if (inputState.wasDrag) return;
+        const now = performance.now();
+        if (now - inputState.lastClickTs < 240) return;
+        inputState.lastClickTs = now;
+        const cursorEl = evt && evt.detail && evt.detail.cursorEl;
+        selectPoster(poster.id, cursorEl);
+      });
 
       // Bien so POSTER 01..12 phia tren poster
-      const plaque = document.createElement('a-plane');
-      plaque.setAttribute('width', '2.05');
-      plaque.setAttribute('height', '0.384');
-      plaque.setAttribute('position', '0 1.24 0.03');
+      const plaque = createEl('a-plane', {
+        width: '2.05',
+        height: '0.384',
+        position: '0 1.24 0.03'
+      }, group);
       const titleText = LANG === 'en' ? poster.title_en : poster.title_vi;
-      group.appendChild(plaque);
+      setPlaneTexture(plaque, createPlaqueTexture(sceneEl, poster.number, titleText, poster.accent), { transparent: true });
 
-      // Diem danh dau vi tri dung xem tren san
-      const spot = document.createElement('a-ring');
-      spot.setAttribute('position', '0 -1.592 1.65');
-      spot.setAttribute('rotation', '-90 0 0');
-      spot.setAttribute('radius-inner', '0.16');
-      spot.setAttribute('radius-outer', '0.22');
-      spot.setAttribute('material', 'shader: flat; color: ' + (poster.accent || '#1B93C9') + '; opacity: 0.65; transparent: true');
-      group.appendChild(spot);
+      // Diem danh dau vi tri dung doc tren san
+      createEl('a-ring', {
+        position: '0 -1.592 1.65',
+        rotation: '-90 0 0',
+        'radius-inner': '0.16',
+        'radius-outer': '0.22',
+        material: 'shader: flat; color: ' + (poster.accent || PALETTE.blue) + '; opacity: 0.65; transparent: true'
+      }, group);
 
-      container.appendChild(group);
-      setPlaneTexture(plaque, createPlaqueTexture(sceneEl, poster.number, titleText, poster.accent), true);
+      posterEntries[poster.id] = {
+        poster: poster,
+        slot: slot,
+        group: group,
+        plane: plane,
+        glow: glow,
+        highlightState: 'idle'
+      };
 
-      // Tai anh poster tu duong dan tuong doi trong noi-dung.json
+      // Tai anh poster goc (khong doi anh poster)
       const imgUrl = '../' + (LANG === 'en' ? poster.img_en : poster.img_vi);
       loader.load(
         imgUrl,
         function (tex) {
           applySRGB(tex);
           applyMaxAnisotropy(sceneEl, tex);
-          posterTextures[poster.id] = tex;
           setPlaneTexture(plane, tex);
           window.__vrGalleryStatus.loadedPosters += 1;
           if (window.__vrGalleryStatus.loadedPosters === data.posters.length) {
@@ -848,14 +1502,68 @@
     });
   }
 
-  // Gan su kien ban phim, chuot, cam ung va modal
-  function bindInputs() {
+  // Dat vi tri camera qua URL (?focus=P05 hoac ?pos=x,y,z&yaw=deg&pitch=deg) hoac ham JS
+  function setCameraPose(x, y, z, yawDeg, pitchDeg) {
+    const rig = document.getElementById('rig');
+    const cam = document.getElementById('mainCamera');
+    if (!rig) return;
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      rig.object3D.position.set(x, y, z);
+    }
+    if (Number.isFinite(yawDeg)) {
+      rig.object3D.rotation.set(0, THREE.MathUtils.degToRad(yawDeg), 0);
+    }
+    if (Number.isFinite(pitchDeg) && cam && cam.components && cam.components['look-controls']) {
+      cam.components['look-controls'].pitchObject.rotation.x = THREE.MathUtils.degToRad(pitchDeg);
+    }
+  }
+
+  function applyInitialCameraView() {
+    const params = new URLSearchParams(window.location.search);
+    const rig = document.getElementById('rig');
+    if (!rig) return;
+
+    const focus = params.get('focus');
+    if (focus) {
+      const idx = parseInt(focus.replace(/^P/i, ''), 10) - 1;
+      if (idx >= 0 && idx < POSTER_SLOTS.length) {
+        const slot = POSTER_SLOTS[idx];
+        const rad = THREE.MathUtils.degToRad(slot.ry);
+        const dist = 3.2;
+        const px = slot.x + Math.sin(rad) * dist;
+        const pz = slot.z + Math.cos(rad) * dist;
+        setCameraPose(px, 0, pz, slot.ry, 0);
+        return;
+      }
+    }
+
+    const posStr = params.get('pos');
+    const yawStr = params.get('yaw');
+    const pitchStr = params.get('pitch');
+    let px = NaN, py = NaN, pz = NaN;
+    if (posStr) {
+      const p = posStr.split(',').map(Number);
+      if (p.length === 3 && p.every(Number.isFinite)) {
+        px = p[0]; py = p[1]; pz = p[2];
+      }
+    }
+    const yaw = yawStr !== null && yawStr !== '' ? Number(yawStr) : NaN;
+    const pitch = pitchStr !== null && pitchStr !== '' ? Number(pitchStr) : NaN;
+    setCameraPose(px, py, pz, yaw, pitch);
+  }
+
+  // Cap nhat chu tinh tren giao dien theo ngon ngu
+  function hydrateStaticText(data) {
+    const g = data.game[LANG];
+    document.title = data.title[LANG];
+    const hintEl = document.getElementById('hudHint');
+    if (hintEl) hintEl.textContent = g.desktopHint;
+  }
+
+  // Gan su kien ban phim, chuot, cam ung, nut tro choi va chuyen che do VR
+  function bindInputs(sceneEl) {
     window.addEventListener('keydown', function (e) {
       inputState.keys[e.code] = true;
-      if (e.code === 'Escape') {
-        closeAllModals();
-        closeVRZoom();
-      }
     });
     window.addEventListener('keyup', function (e) {
       inputState.keys[e.code] = false;
@@ -866,7 +1574,7 @@
       inputState.touchMove.z = 0;
     });
 
-    // Phan biet keo chuot nhin xung quanh vs click mo phong to poster
+    // Phan biet keo chuot nhin xung quanh vs bam chon poster
     window.addEventListener('pointerdown', function (e) {
       inputState.pointerDownPos = { x: e.clientX, y: e.clientY };
       inputState.wasDrag = false;
@@ -883,20 +1591,68 @@
       }, 60);
     });
 
-    // Nut mo bang cau hoi va dong modal
-    const openQBtn = document.getElementById('openQuestionsBtn');
-    if (openQBtn) openQBtn.addEventListener('click', openQuestionsModal);
+    // Raycast truc tiep khi click chuot / cham man hinh cam ung (khong can re chuot truoc)
+    const directRaycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    window.addEventListener('click', function (e) {
+      if (inputState.wasDrag || sceneEl.is('vr-mode')) return;
+      if (!sceneEl.canvas || e.target !== sceneEl.canvas) return;
+      const now = performance.now();
+      if (now - inputState.lastClickTs < 240) return;
 
-    const closePosterBtn = document.getElementById('closePosterBtn');
-    if (closePosterBtn) closePosterBtn.addEventListener('click', closeAllModals);
+      const cam = sceneEl.camera;
+      if (!cam) return;
+      const rect = sceneEl.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      directRaycaster.setFromCamera(pointerNdc, cam);
 
-    const closeQBtn = document.getElementById('closeQuestionsBtn');
-    if (closeQBtn) closeQBtn.addEventListener('click', closeAllModals);
-
-    document.querySelectorAll('.modal-backdrop').forEach(function (bd) {
-      bd.addEventListener('click', function (e) {
-        if (e.target === bd) closeAllModals();
+      const meshes = [];
+      Object.keys(posterEntries).forEach(function (id) {
+        const entry = posterEntries[id];
+        const mesh = entry && entry.plane && entry.plane.getObject3D('mesh');
+        if (mesh) {
+          mesh.userData.__posterId = id;
+          meshes.push(mesh);
+        }
       });
+      const hits = directRaycaster.intersectObjects(meshes, false);
+      if (hits.length > 0 && hits[0].distance <= 28) {
+        const pid = hits[0].object.userData.__posterId;
+        if (pid) {
+          inputState.lastClickTs = now;
+          selectPoster(pid, null);
+        }
+      }
+    });
+
+    const newBtn = document.getElementById('newQuestionBtn');
+    if (newBtn) {
+      newBtn.addEventListener('click', function () {
+        pickNextQuestion(true);
+      });
+    }
+    const nextBtn = document.getElementById('nextQuestionBtn');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        pickNextQuestion(true);
+      });
+    }
+
+    // Hien HUD 3D gan camera khi deo kinh Meta Quest, an khi thoat VR
+    const vrHud = document.getElementById('vrCameraHud');
+    const setVrHudVisible = function (show) {
+      if (!vrHud) return;
+      vrHud.setAttribute('visible', show ? 'true' : 'false');
+      renderVRCameraHud();
+    };
+    sceneEl.addEventListener('enter-vr', function () {
+      setVrHudVisible(true);
+    });
+    sceneEl.addEventListener('exit-vr', function () {
+      const preview = new URLSearchParams(window.location.search).get('vrhud') === '1';
+      setVrHudVisible(preview);
     });
 
     // Nut di chuyen cam ung tren dien thoai
@@ -921,20 +1677,59 @@
     });
   }
 
+  // Cong giao tiep kiem thu tu dong
+  window.__vrGame = {
+    getState: function () {
+      return {
+        lang: LANG,
+        question: gameState.current,
+        status: gameState.status,
+        solvedCount: gameState.solvedIds.size,
+        totalQuestions: contentData ? contentData.questions.length : 0,
+        lastPicked: gameState.lastPickedPoster ? gameState.lastPickedPoster.id : null
+      };
+    },
+    getQuestions: function () {
+      return contentData ? contentData.questions : [];
+    },
+    setQuestion: setQuestionById,
+    newQuestion: function () { pickNextQuestion(false); },
+    nextQuestion: function () { pickNextQuestion(false); },
+    selectPoster: function (posterId) { return selectPoster(posterId, null); },
+    setCamera: setCameraPose
+  };
+
   // Khoi chay sau khi DOM va A-Frame san sang
   async function boot() {
-    bindInputs();
     const sceneEl = document.getElementById('vrScene');
     if (!sceneEl) return;
+    sceneRef = sceneEl;
+    bindInputs(sceneEl);
 
     const resp = await fetch('../noi-dung.json', { cache: 'no-cache' });
     if (!resp.ok) throw new Error('Cannot load ../noi-dung.json: HTTP ' + resp.status);
     contentData = await resp.json();
-    hydrateUI(contentData);
+    hydrateStaticText(contentData);
 
     const initScene = function () {
       buildGallery(sceneEl, contentData);
       applyInitialCameraView();
+
+      const params = new URLSearchParams(window.location.search);
+      const qParam = params.get('q');
+      if (qParam && setQuestionById(qParam)) {
+        // Da mo dung cau hoi yeu cau
+      } else {
+        pickNextQuestion(false);
+      }
+
+      if (params.get('vrhud') === '1') {
+        const vrHud = document.getElementById('vrCameraHud');
+        if (vrHud) {
+          vrHud.setAttribute('visible', 'true');
+          renderVRCameraHud();
+        }
+      }
     };
 
     if (sceneEl.hasLoaded) {

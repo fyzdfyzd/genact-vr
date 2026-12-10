@@ -1,40 +1,44 @@
 {
   "title": {
-    "vi": "Phòng triển lãm ảo · Game VR · #GENACT",
-    "en": "Virtual Exhibition · Game VR · #GENACT"
+    "vi": "Game VR · #GENACT · Tìm Poster Sáng Kiến",
+    "en": "Game VR · #GENACT · Poster Hunt"
   },
-  "board": {
+  "game": {
     "vi": {
       "heading": "Game VR · #GENACT",
-      "subtitle": "Triển lãm 12 poster sáng kiến · STEAM for ALL",
+      "subtitle": "STEAM for ALL",
+      "guide": "Đi quanh phòng, tới gần đọc poster rồi chạm/bấm chọn poster có thông tin trả lời.",
       "ruleLabel": "Luật chơi:",
       "rule": "Mỗi người nhận 1 câu hỏi, đi tìm poster có thông tin trả lời câu hỏi đó. Poster 1–9: câu hỏi gợi theo tên, tiêu đề, con số hoặc câu mô tả in trên poster. Poster 10–12: câu hỏi về con số.",
-      "questionsHeading": "21 câu hỏi khám phá (1a – 12b)"
-    },
-    "en": {
-      "heading": "Game VR · #GENACT",
-      "subtitle": "12-Poster Virtual Exhibition · STEAM for ALL",
-      "ruleLabel": "How to play:",
-      "rule": "Each player gets one question and looks for the poster that answers it. Posters 1–9: hints from the title, the big number or the sentence printed on each poster. Posters 10–12: questions about a number.",
-      "questionsHeading": "21 Discovery Questions (1a – 12b)"
-    }
-  },
-  "ui": {
-    "vi": {
-      "enterVrHint": "WASD / Mũi tên để đi · Kéo chuột để nhìn · Chạm poster để phóng to",
-      "vrHint": "Quest: cần trái di chuyển · cần phải xoay · tia laser bấm phóng to poster",
-      "questionsBtn": "Bảng câu hỏi (21)",
-      "closeBtn": "Đóng",
-      "zoomHint": "Chạm ra ngoài hoặc nhấn Esc để thu lại",
+      "questionTag": "Câu",
+      "newQuestionBtn": "Đổi câu",
+      "nextQuestionBtn": "Câu tiếp theo",
+      "correctTitle": "Chính xác! Tuyệt vời!",
+      "wrongMsg": "Chưa đúng, thử poster khác nhé!",
+      "pickedPrefix": "Bạn vừa chọn",
+      "answerLabel": "Đáp án:",
+      "foundLabel": "Đã tìm",
+      "desktopHint": "WASD / Mũi tên để đi · Kéo chuột để nhìn · Tới gần đọc poster rồi bấm chọn đáp án",
+      "vrHint": "Quest: cần trái đi · cần phải xoay · trỏ tia laser + bóp cò để chọn poster",
       "switchLang": "EN",
       "switchLangTitle": "Switch to English room"
     },
     "en": {
-      "enterVrHint": "WASD / Arrows to walk · Drag to look · Click a poster to zoom",
-      "vrHint": "Quest: left stick to move · right stick to turn · laser trigger to zoom",
-      "questionsBtn": "Questions (21)",
-      "closeBtn": "Close",
-      "zoomHint": "Click outside or press Esc to close",
+      "heading": "Game VR · #GENACT",
+      "subtitle": "STEAM for ALL",
+      "guide": "Walk around, move closer to read each poster, then click or tap the poster that answers the question.",
+      "ruleLabel": "How to play:",
+      "rule": "Each player gets one question and looks for the poster that answers it. Posters 1–9: hints from the title, the big number or the sentence printed on each poster. Posters 10–12: questions about a number.",
+      "questionTag": "Q",
+      "newQuestionBtn": "New question",
+      "nextQuestionBtn": "Next question",
+      "correctTitle": "Correct! Well done!",
+      "wrongMsg": "Not quite right, try another poster!",
+      "pickedPrefix": "You selected",
+      "answerLabel": "Answer:",
+      "foundLabel": "Found",
+      "desktopHint": "WASD / Arrows to walk · Drag to look · Walk closer to read, then click a poster to answer",
+      "vrHint": "Quest: left stick to walk · right stick to turn · aim laser + trigger to pick a poster",
       "switchLang": "VI",
       "switchLangTitle": "Chuyển sang phòng Tiếng Việt"
     }
@@ -42,6 +46,7 @@
   "posters": [
     {
       "id": "P01",
+      "num": 1,
       "number": "POSTER 01",
       "title_vi": "SAYNTAX",
       "title_en": "SAYNTAX",
@@ -51,6 +56,7 @@
     },
     {
       "id": "P02",
+      "num": 2,
       "number": "POSTER 02",
       "title_vi": "STEMBilingo",
       "title_en": "STEMBilingo",
@@ -60,42 +66,47 @@
     },
     {
       "id": "P03",
+      "num": 3,
       "number": "POSTER 03",
       "title_vi": "Loom for Women",
       "title_en": "Loom for Women",
       "img_vi": "poster/vi/P03.jpg",
       "img_en": "poster/en/P03.jpg",
-      "accent": "#D63A80"
+      "accent": "#EE8A3C"
     },
     {
       "id": "P04",
+      "num": 4,
       "number": "POSTER 04",
       "title_vi": "Bủ Ơi",
       "title_en": "Bủ Ơi",
       "img_vi": "poster/vi/P04.jpg",
       "img_en": "poster/en/P04.jpg",
-      "accent": "#1F6FA3"
+      "accent": "#D63A80"
     },
     {
       "id": "P05",
+      "num": 5,
       "number": "POSTER 05",
       "title_vi": "SafeSteps",
       "title_en": "SafeSteps",
       "img_vi": "poster/vi/P05.jpg",
       "img_en": "poster/en/P05.jpg",
-      "accent": "#D63A80"
+      "accent": "#1B93C9"
     },
     {
       "id": "P06",
+      "num": 6,
       "number": "POSTER 06",
       "title_vi": "GEM",
       "title_en": "GEM",
       "img_vi": "poster/vi/P06.jpg",
       "img_en": "poster/en/P06.jpg",
-      "accent": "#1B93C9"
+      "accent": "#EE8A3C"
     },
     {
       "id": "P07",
+      "num": 7,
       "number": "POSTER 07",
       "title_vi": "UNMUTEtechtalk",
       "title_en": "UNMUTEtechtalk",
@@ -105,24 +116,27 @@
     },
     {
       "id": "P08",
+      "num": 8,
       "number": "POSTER 08",
       "title_vi": "STEAMaze",
       "title_en": "STEAMaze",
       "img_vi": "poster/vi/P08.jpg",
       "img_en": "poster/en/P08.jpg",
-      "accent": "#1F6FA3"
+      "accent": "#1B93C9"
     },
     {
       "id": "P09",
+      "num": 9,
       "number": "POSTER 09",
       "title_vi": "SafeNest",
       "title_en": "SafeNest",
       "img_vi": "poster/vi/P09.jpg",
       "img_en": "poster/en/P09.jpg",
-      "accent": "#1B93C9"
+      "accent": "#EE8A3C"
     },
     {
       "id": "P10",
+      "num": 10,
       "number": "POSTER 10",
       "title_vi": "#GENACT: từ ý tưởng đến tác động",
       "title_en": "#GENACT: from ideas to impact",
@@ -132,6 +146,7 @@
     },
     {
       "id": "P11",
+      "num": 11,
       "number": "POSTER 11",
       "title_vi": "Gender Gap in STEM · Việt Nam",
       "title_en": "Gender Gap in STEM · Viet Nam",
@@ -141,119 +156,204 @@
     },
     {
       "id": "P12",
+      "num": 12,
       "number": "POSTER 12",
       "title_vi": "Gender Gap in STEM · Thế giới",
       "title_en": "Gender Gap in STEM · Worldwide",
       "img_vi": "poster/vi/P12.jpg",
       "img_en": "poster/en/P12.jpg",
-      "accent": "#1F6FA3"
+      "accent": "#EE8A3C"
     }
   ],
   "questions": [
     {
       "id": "1a",
+      "poster": 1,
+      "posterId": "P01",
       "vi": "Sáng kiến nào giúp bạn học lập trình chỉ bằng giọng nói tiếng Việt, kể cả khi chưa từng viết một dòng code?",
-      "en": "Which initiative lets you learn to code just by speaking Vietnamese, even if you have never written a line of code?"
+      "en": "Which initiative lets you learn to code just by speaking Vietnamese, even if you have never written a line of code?",
+      "answer_vi": "Poster 1 · SAYNTAX — Lập trình bằng giọng nói tiếng Việt.",
+      "answer_en": "Poster 1 · SAYNTAX — Learn to code by speaking Vietnamese."
     },
     {
       "id": "1b",
+      "poster": 1,
+      "posterId": "P01",
       "vi": "Ở sáng kiến nào, 21 trên 23 học sinh lần đầu lập trình đã hoàn thành thử thách?",
-      "en": "At which initiative did 21 out of 23 first-time coders complete the challenge?"
+      "en": "At which initiative did 21 out of 23 first-time coders complete the challenge?",
+      "answer_vi": "Poster 1 · SAYNTAX — 21/23 học sinh hoàn thành thử thách lập trình bằng giọng nói.",
+      "answer_en": "Poster 1 · SAYNTAX — 21/23 first-time coders completed the challenge."
     },
     {
       "id": "2a",
+      "poster": 2,
+      "posterId": "P02",
       "vi": "Sáng kiến nào giúp thầy cô dạy Toán, Khoa học học tiếng Anh?",
-      "en": "Which initiative helps maths and science teachers learn English?"
+      "en": "Which initiative helps maths and science teachers learn English?",
+      "answer_vi": "Poster 2 · STEMBilingo — Tiếng Anh cho thầy cô STEM.",
+      "answer_en": "Poster 2 · STEMBilingo — English for STEM teachers."
     },
     {
       "id": "2b",
+      "poster": 2,
+      "posterId": "P02",
       "vi": "Tìm ứng dụng học tiếng Anh dành riêng cho giáo viên, không phải cho học sinh.",
-      "en": "Find the English-learning app made for teachers, not students."
+      "en": "Find the English-learning app made for teachers, not students.",
+      "answer_vi": "Poster 2 · STEMBilingo — 250 giáo viên Toán, Khoa học đã tham gia học tiếng Anh.",
+      "answer_en": "Poster 2 · STEMBilingo — 250 maths and science teachers learning English."
     },
     {
       "id": "3a",
+      "poster": 3,
+      "posterId": "P03",
       "vi": "Sáng kiến nào kết nối và giúp chị em lao động di cư học kỹ năng số?",
-      "en": "Which initiative connects women migrant workers and helps them learn digital skills?"
+      "en": "Which initiative connects women migrant workers and helps them learn digital skills?",
+      "answer_vi": "Poster 3 · Loom for Women — Kết nối nữ lao động di cư học kỹ năng số.",
+      "answer_en": "Poster 3 · Loom for Women — Connects women migrant workers to learn digital skills."
     },
     {
       "id": "3b",
+      "poster": 3,
+      "posterId": "P03",
       "vi": "Tìm nền tảng đã giúp 160 chị em lao động di cư phòng chống lừa đảo trực tuyến.",
-      "en": "Find the platform that helped 160 women migrant workers guard against online scams."
+      "en": "Find the platform that helped 160 women migrant workers guard against online scams.",
+      "answer_vi": "Poster 3 · Loom for Women — 160 chị em đã học kỹ năng số và chống lừa đảo trực tuyến.",
+      "answer_en": "Poster 3 · Loom for Women — 160 women migrant workers trained against online scams."
     },
     {
       "id": "4a",
+      "poster": 4,
+      "posterId": "P04",
       "vi": "Sáng kiến nào giúp người mắc chứng rối loạn ngôn ngữ trò chuyện lại với gia đình, kể cả khi không có mạng?",
-      "en": "Which initiative helps people with language disorders talk with their families again, even offline?"
+      "en": "Which initiative helps people with language disorders talk with their families again, even offline?",
+      "answer_vi": "Poster 4 · Bủ Ơi — Trả lại tiếng nói, dùng được cả khi không có mạng.",
+      "answer_en": "Poster 4 · Bủ Ơi — Helps people with language disorders talk again, even offline."
     },
     {
       "id": "4b",
+      "poster": 4,
+      "posterId": "P04",
       "vi": "Tìm ứng dụng có tên gọi thân thương như cách con cháu gọi ông bà.",
-      "en": "Find the app named the way grandchildren lovingly call their grandparents."
+      "en": "Find the app named the way grandchildren lovingly call their grandparents.",
+      "answer_vi": "Poster 4 · Bủ Ơi — Tên gọi thân thương như cách con cháu gọi ông bà.",
+      "answer_en": "Poster 4 · Bủ Ơi — Named affectionately after how grandchildren call grandparents."
     },
     {
       "id": "5a",
+      "poster": 5,
+      "posterId": "P05",
       "vi": "Hãy tìm chatbot song ngữ Việt – Ê Đê giúp học sinh và phụ huynh Tây Nguyên hỏi những điều khó nói.",
-      "en": "Find the Vietnamese – Ê Đê bilingual chatbot that helps students and parents in the Central Highlands ask about hard topics."
+      "en": "Find the Vietnamese – Ê Đê bilingual chatbot that helps students and parents in the Central Highlands ask about hard topics.",
+      "answer_vi": "Poster 5 · SafeSteps — Chatbot song ngữ Việt – Ê Đê giúp hỏi điều khó nói.",
+      "answer_en": "Poster 5 · SafeSteps — Vietnamese – Ê Đê bilingual chatbot for hard topics."
     },
     {
       "id": "6a",
+      "poster": 6,
+      "posterId": "P06",
       "vi": "Sáng kiến nào dùng bản đồ giúp các cô, các chị thu gom phế liệu tìm điểm thu gom và lộ trình thuận tiện hơn?",
-      "en": "Which initiative uses a map to help women scrap collectors find pickup points and easier routes?"
+      "en": "Which initiative uses a map to help women scrap collectors find pickup points and easier routes?",
+      "answer_vi": "Poster 6 · GEM — Bản đồ cho người thu gom phế liệu.",
+      "answer_en": "Poster 6 · GEM — Map helping women scrap collectors find points and routes."
     },
     {
       "id": "7a",
+      "poster": 7,
+      "posterId": "P07",
       "vi": "Sáng kiến nào dùng truyện tranh và nền tảng trực tuyến giúp học sinh 8–16 tuổi ở La Ngà, Đồng Nai học cách tự bảo vệ bản thân?",
-      "en": "Which initiative uses comics and an online platform to help students aged 8–16 in La Ngà, Đồng Nai, learn to protect themselves?"
+      "en": "Which initiative uses comics and an online platform to help students aged 8–16 in La Ngà, Đồng Nai, learn to protect themselves?",
+      "answer_vi": "Poster 7 · UNMUTEtechtalk — Truyện tranh & nền tảng cho học sinh 8–16 tuổi ở La Ngà.",
+      "answer_en": "Poster 7 · UNMUTEtechtalk — Comics & online platform for students aged 8–16 in La Ngà."
     },
     {
       "id": "8a",
+      "poster": 8,
+      "posterId": "P08",
       "vi": "Sáng kiến nào giúp học Hóa, Lý qua trò chơi điều khiển bằng cử chỉ trước camera?",
-      "en": "Which initiative teaches chemistry and physics through games controlled by hand gestures in front of a camera?"
+      "en": "Which initiative teaches chemistry and physics through games controlled by hand gestures in front of a camera?",
+      "answer_vi": "Poster 8 · STEAMaze — Học Hóa, Lý bằng cử chỉ trước camera (900+ người chơi thử).",
+      "answer_en": "Poster 8 · STEAMaze — Chemistry & physics games controlled by hand gestures (900+ players)."
     },
     {
       "id": "9a",
+      "poster": 9,
+      "posterId": "P09",
       "vi": "Sáng kiến nào giúp các bạn trẻ nhận diện bạo lực mạng, giữ bằng chứng và tìm hỗ trợ kịp thời?",
-      "en": "Which initiative helps young people recognise online violence, keep evidence and get timely support?"
+      "en": "Which initiative helps young people recognise online violence, keep evidence and get timely support?",
+      "answer_vi": "Poster 9 · SafeNest — An toàn trên không gian mạng.",
+      "answer_en": "Poster 9 · SafeNest — Recognise online violence, keep evidence and get support."
     },
     {
       "id": "9b",
+      "poster": 9,
+      "posterId": "P09",
       "vi": "Tìm sáng kiến an toàn trên mạng đã có 45.360 lượt xem trên Meta.",
-      "en": "Find the online-safety initiative with 45,360 views on Meta."
+      "en": "Find the online-safety initiative with 45,360 views on Meta.",
+      "answer_vi": "Poster 9 · SafeNest — 45.360 lượt xem trên Meta.",
+      "answer_en": "Poster 9 · SafeNest — 45,360 views on Meta."
     },
     {
       "id": "10a",
+      "poster": 10,
+      "posterId": "P10",
       "vi": "Chương trình GenAct đã tiếp cận bao nhiêu lượt trực tuyến?",
-      "en": "How many online reaches did GenAct achieve?"
+      "en": "How many online reaches did GenAct achieve?",
+      "answer_vi": "Poster 10 · GenAct — 3.821.724 lượt tiếp cận trực tuyến.",
+      "answer_en": "Poster 10 · GenAct — 3,821,724 online reaches."
     },
     {
       "id": "10b",
+      "poster": 10,
+      "posterId": "P10",
       "vi": "Bao nhiêu người đã tham gia trực tiếp các hoạt động GenAct?",
-      "en": "How many people took part in GenAct activities?"
+      "en": "How many people took part in GenAct activities?",
+      "answer_vi": "Poster 10 · GenAct — 3.500+ người tham gia trực tiếp.",
+      "answer_en": "Poster 10 · GenAct — 3,500+ people took part directly."
     },
     {
       "id": "10c",
+      "poster": 10,
+      "posterId": "P10",
       "vi": "GenAct nhận được bao nhiêu sáng kiến, và bao nhiêu phần trăm do phụ nữ dẫn dắt?",
-      "en": "How many initiatives did GenAct receive, and what share were women-led?"
+      "en": "How many initiatives did GenAct receive, and what share were women-led?",
+      "answer_vi": "Poster 10 · GenAct — 135 sáng kiến, 78,5% do phụ nữ dẫn dắt.",
+      "answer_en": "Poster 10 · GenAct — 135 initiatives, 78.5% women-led."
     },
     {
       "id": "11a",
+      "poster": 11,
+      "posterId": "P11",
       "vi": "Ở Việt Nam, nữ giới chiếm khoảng bao nhiêu phần trăm trong lĩnh vực STEM?",
-      "en": "What share of Vietnam's STEM field is women?"
+      "en": "What share of Vietnam's STEM field is women?",
+      "answer_vi": "Poster 11 · Việt Nam — Khoảng 37–38%.",
+      "answer_en": "Poster 11 · Viet Nam — About 37–38%."
     },
     {
       "id": "11b",
+      "poster": 11,
+      "posterId": "P11",
       "vi": "Tỷ lệ nữ trong STEM của Việt Nam cao hơn trung bình thế giới bao nhiêu?",
-      "en": "How much higher is Vietnam's share of women in STEM than the global average?"
+      "en": "How much higher is Vietnam's share of women in STEM than the global average?",
+      "answer_vi": "Poster 11 · Việt Nam — Khoảng 8 điểm phần trăm (37–38% so với khoảng 30%).",
+      "answer_en": "Poster 11 · Viet Nam — About 8 percentage points (37–38% vs around 30%)."
     },
     {
       "id": "12a",
+      "poster": 12,
+      "posterId": "P12",
       "vi": "Trên thế giới, phụ nữ chiếm khoảng bao nhiêu phần trăm lực lượng lao động STEM?",
-      "en": "Worldwide, roughly what share of the STEM workforce is women?"
+      "en": "Worldwide, roughly what share of the STEM workforce is women?",
+      "answer_vi": "Poster 12 · Thế giới — Khoảng 20%.",
+      "answer_en": "Poster 12 · Worldwide — About 20%."
     },
     {
       "id": "12b",
+      "poster": 12,
+      "posterId": "P12",
       "vi": "Phụ nữ chiếm bao nhiêu phần trăm nhà nghiên cứu trên thế giới?",
-      "en": "What share of the world's researchers are women?"
+      "en": "What share of the world's researchers are women?",
+      "answer_vi": "Poster 12 · Thế giới — Dưới 30%.",
+      "answer_en": "Poster 12 · Worldwide — Under 30%."
     }
   ]
 }

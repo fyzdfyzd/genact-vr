@@ -1,14 +1,21 @@
-/* Phong cach chung cho 2 phong trien lam ao GenAct (VI & EN) — nhan dien STEAM for ALL */
+/* Phong cach chung cho phong trien lam Game VR GenAct ban 2 (VI & EN) — nhan dien STEAM for ALL */
 :root {
   --pink: #D63A80;
   --blue: #1B93C9;
   --deep-blue: #1F6FA3;
   --yellow: #FFE13C;
+  --orange: #EE8A3C;
   --ink: #14233C;
-  --muted: #526A85;
-  --surface: rgba(255, 255, 255, 0.94);
-  --border: rgba(27, 147, 201, 0.24);
-  --shadow: 0 10px 30px rgba(20, 35, 60, 0.14);
+  --muted: #4C637D;
+  --surface: #FFFFFF;
+  --border: #D4E4F2;
+  --shadow: 0 10px 28px rgba(20, 35, 60, 0.16);
+  --ok-bg: #E7F9EF;
+  --ok-border: #18A354;
+  --ok-ink: #0E5A30;
+  --err-bg: #FFF1EC;
+  --err-border: #E5533D;
+  --err-ink: #8E2313;
 }
 
 * {
@@ -21,7 +28,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #F4F6F9;
+  background: #F4F7FB;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -34,21 +41,22 @@ a-scene {
   height: 100%;
 }
 
-/* Thanh HUD goc tren (gon nhe, khong che tam nhin trien lam) */
+/* Thanh HUD tren cao: brand ben trai, cau hoi o giua, ngon ngu ben phai — KHONG che poster giua tam nhin */
 .hud-top {
   position: fixed;
-  top: 14px;
+  top: 12px;
   left: 14px;
   right: 14px;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
   pointer-events: none;
 }
 
-.hud-group {
+.hud-left,
+.hud-right {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -60,14 +68,14 @@ a-scene {
   align-items: center;
   gap: 8px;
   background: var(--surface);
-  border: 1.5px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: 999px;
   padding: 7px 14px;
   box-shadow: var(--shadow);
-  font-weight: 700;
+  font-weight: 800;
   font-size: 13.5px;
   color: var(--ink);
-  backdrop-filter: blur(8px);
+  white-space: nowrap;
 }
 
 .brand-dots {
@@ -82,61 +90,38 @@ a-scene {
   border-radius: 50%;
 }
 
-.hud-btn {
-  appearance: none;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
-  color: var(--ink);
-  font-family: inherit;
-  font-weight: 700;
-  font-size: 13px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  text-decoration: none;
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
+.progress-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-}
-
-.hud-btn:hover {
-  transform: translateY(-1px);
-  border-color: var(--blue);
-  background: #FFFFFF;
-}
-
-.hud-btn.primary {
-  background: var(--pink);
-  border-color: var(--pink);
-  color: #FFFFFF;
-}
-
-.hud-btn.primary:hover {
-  background: #BE2E6F;
-  border-color: #BE2E6F;
+  gap: 5px;
+  background: #FFF9D6;
+  border: 2px solid #F2D238;
+  border-radius: 999px;
+  padding: 7px 13px;
+  box-shadow: var(--shadow);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
 }
 
 .lang-switch {
   display: inline-flex;
   align-items: center;
   background: var(--surface);
-  border: 1.5px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: 999px;
   padding: 3px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
   pointer-events: auto;
 }
 
 .lang-switch span,
 .lang-switch a {
-  padding: 5px 11px;
+  padding: 6px 12px;
   border-radius: 999px;
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: 800;
+  font-size: 13px;
   text-decoration: none;
   line-height: 1;
 }
@@ -153,29 +138,190 @@ a-scene {
 
 .lang-switch a:hover {
   color: var(--ink);
-  background: rgba(27, 147, 201, 0.1);
+  background: rgba(27, 147, 201, 0.12);
 }
 
-/* Thanh goi y dieu khien goc duoi trai */
+/* Dai cau hoi noi o giua phia tren — nen dac de doc, chu to, khong che poster giua man hinh */
+.question-hud {
+  justify-self: center;
+  width: min(820px, 100%);
+  background: var(--surface);
+  border: 2px solid #C6DCF0;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(20, 35, 60, 0.2);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.q-stripe {
+  height: 5px;
+  background: linear-gradient(
+    90deg,
+    var(--pink) 0%, var(--pink) 25%,
+    var(--blue) 25%, var(--blue) 50%,
+    var(--yellow) 50%, var(--yellow) 75%,
+    var(--orange) 75%, var(--orange) 100%
+  );
+}
+
+.q-body {
+  padding: 10px 15px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.q-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.q-meta-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.q-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.q-badge.num-q {
+  background: var(--pink);
+}
+
+.q-guide {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.q-text {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.32;
+  color: var(--ink);
+}
+
+.hud-btn {
+  appearance: none;
+  border: 2px solid var(--border);
+  background: #F4F9FE;
+  color: var(--deep-blue);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.hud-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--blue);
+  background: #E7F4FC;
+}
+
+.hud-btn.next-btn {
+  background: var(--pink);
+  border-color: var(--pink);
+  color: #FFFFFF;
+  font-size: 14px;
+  padding: 8px 16px;
+  box-shadow: 0 4px 12px rgba(214, 58, 128, 0.28);
+}
+
+.hud-btn.next-btn:hover {
+  background: #BD2D6E;
+  border-color: #BD2D6E;
+}
+
+/* Dai phan hoi Dung / Sai nam gon trong HUD phia tren */
+.q-feedback {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 15px 10px;
+  border-top: 2px solid transparent;
+}
+
+.q-feedback.show {
+  display: flex;
+}
+
+.q-feedback.correct {
+  background: var(--ok-bg);
+  border-top-color: var(--ok-border);
+  color: var(--ok-ink);
+}
+
+.q-feedback.wrong {
+  background: var(--err-bg);
+  border-top-color: var(--err-border);
+  color: var(--err-ink);
+}
+
+.q-fb-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.q-fb-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.q-fb-detail {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Goi y dieu khien goc duoi trai */
 .hud-hint {
   position: fixed;
   left: 14px;
   bottom: 14px;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(20, 35, 60, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #D4E4F2;
   border-radius: 12px;
   padding: 8px 13px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
-  box-shadow: 0 6px 20px rgba(20, 35, 60, 0.1);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(20, 35, 60, 0.12);
   pointer-events: none;
   max-width: calc(100vw - 140px);
 }
 
-/* Nut dieu huong cho dien thoai (chi hien tren man hinh cam ung) */
+/* Phim di chuyen cho dien thoai (chi hien tren man hinh cam ung) */
 .touch-pad {
   display: none;
   position: fixed;
@@ -199,7 +345,7 @@ a-scene {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  border: 1.5px solid var(--border);
+  border: 2px solid var(--border);
   background: var(--surface);
   color: var(--ink);
   font-weight: 800;
@@ -213,174 +359,6 @@ a-scene {
   background: var(--yellow);
 }
 
-/* Lightbox phong to poster */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(14, 24, 42, 0.78);
-  backdrop-filter: blur(6px);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.modal-backdrop.open {
-  display: flex;
-}
-
-.poster-modal {
-  position: relative;
-  max-width: min(94vw, 1340px);
-  max-height: 92vh;
-  background: #FFFFFF;
-  border-radius: 18px;
-  padding: 14px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.poster-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 4px;
-}
-
-.poster-modal-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 800;
-  font-size: 16px;
-  color: var(--ink);
-}
-
-.poster-modal-badge {
-  background: var(--pink);
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 4px 10px;
-  border-radius: 999px;
-}
-
-.poster-modal img {
-  display: block;
-  width: 100%;
-  max-height: calc(92vh - 96px);
-  object-fit: contain;
-  border-radius: 10px;
-  background: #F4F6F9;
-}
-
-.poster-modal-foot {
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Modal Bang 21 cau hoi (khong dap an) */
-.questions-modal {
-  position: relative;
-  width: min(94vw, 980px);
-  max-height: 88vh;
-  background: #FFFFFF;
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4);
-  display: flex;
-  flex-direction: column;
-}
-
-.qm-stripe {
-  height: 8px;
-  background: linear-gradient(90deg, #D63A80 0%, #D63A80 38%, #1B93C9 38%, #1B93C9 74%, #FFE13C 74%, #FFE13C 100%);
-  flex-shrink: 0;
-}
-
-.qm-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 22px 12px;
-  border-bottom: 1px solid #E6EEF5;
-}
-
-.qm-head h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--deep-blue);
-}
-
-.qm-head p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.qm-rule {
-  margin: 14px 22px 6px;
-  background: #FFFCE8;
-  border: 1.5px solid #F2D64B;
-  border-left: 6px solid var(--pink);
-  border-radius: 12px;
-  padding: 11px 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ink);
-}
-
-.qm-list {
-  padding: 12px 22px 22px;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 640px) {
-  .qm-list {
-    grid-template-columns: 1fr;
-  }
-}
-
-.q-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: #F8FBFE;
-  border: 1px solid #DCEAF5;
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
-.q-code {
-  flex-shrink: 0;
-  min-width: 34px;
-  text-align: center;
-  background: var(--blue);
-  color: #FFFFFF;
-  font-weight: 800;
-  font-size: 12px;
-  padding: 3px 7px;
-  border-radius: 7px;
-  margin-top: 1px;
-}
-
-.q-item.num-q .q-code {
-  background: var(--pink);
-}
-
 /* Nut Enter VR cua A-Frame gon dep theo nhan dien STEAM for ALL */
 .a-enter-vr-button {
   background-color: #1F6FA3 !important;
@@ -391,8 +369,37 @@ a-scene {
   background-color: #D63A80 !important;
 }
 
+/* Responsive cho man hinh vua va dien thoai */
+@media (max-width: 1100px) {
+  .hud-top {
+    grid-template-columns: 1fr auto;
+    row-gap: 8px;
+  }
+  .question-hud {
+    grid-column: 1 / -1;
+    order: 3;
+    width: 100%;
+  }
+  .q-text {
+    font-size: 16.5px;
+  }
+}
+
 @media (max-width: 640px) {
   .brand-chip span.brand-sub {
     display: none;
+  }
+  .q-body {
+    padding: 8px 12px 9px;
+  }
+  .q-text {
+    font-size: 15px;
+  }
+  .q-guide {
+    font-size: 11.5px;
+  }
+  .q-feedback {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
