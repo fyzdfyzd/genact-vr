@@ -14,6 +14,8 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+  // Phòng triển lãm (trien-lam/) không đi qua bộ lưu của game
+  if (new URL(e.request.url).pathname.indexOf('/trien-lam/') !== -1) return;
   // Trang chính: lấy mạng trước (để nhận bản sửa mới), mất mạng thì dùng bản lưu
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then(function (r) {
