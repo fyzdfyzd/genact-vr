@@ -540,7 +540,12 @@
       ctx.fillRect(10, 360, c.width - 20, 90);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '700 27px ' + fontFamily;
+      let hintPx = 27;
+      ctx.font = '700 ' + hintPx + 'px ' + fontFamily;
+      while (hintPx > 16 && ctx.measureText(g.vrHint).width > c.width - 76) {
+        hintPx -= 1;
+        ctx.font = '700 ' + hintPx + 'px ' + fontFamily;
+      }
       ctx.fillStyle = PALETTE.deepBlue;
       ctx.fillText(g.vrHint, 38, 405);
     }
@@ -1699,6 +1704,103 @@
     setCamera: setCameraPose
   };
 
+  // ===== Tay cam kieu banner: nut A (hoac X) dich chuyen toi vong tron cam tren san,
+  // co de chon poster, giu B (hoac Y) 2 giay de dat lai cho nguoi sau =====
+  function setupTeleport(sceneEl) {
+    const floor = document.getElementById('galleryFloor');
+    if (floor) floor.classList.add('san-tele');
+    const rig = document.getElementById('rig');
+    const cam = document.getElementById('mainCamera');
+    const hands = { right: document.getElementById('rightHand'), left: document.getElementById('leftHand') };
+    const START = rig ? rig.object3D.position.clone() : null;
+    const START_YAW = rig ? rig.object3D.rotation.y : 0;
+    Object.keys(hands).forEach(function (k) {
+      const h = hands[k];
+      if (h) h.setAttribute('raycaster', 'objects: .interactive, .san-tele; far: 24');
+    });
+    const ring = document.createElement('a-entity');
+    ring.setAttribute('geometry', 'primitive: ring; radiusInner: 0.24; radiusOuter: 0.36; segmentsTheta: 48');
+    ring.setAttribute('material', 'shader: flat; color: #EE8A3C; side: double; transparent: true; opacity: 0.95');
+    ring.setAttribute('rotation', '-90 0 0');
+    ring.setAttribute('visible', 'false');
+    sceneEl.appendChild(ring);
+    const target = { ok: false, x: 0, z: 0 };
+
+    function clampXZ(p) {
+      return {
+        x: THREE.MathUtils.clamp(p.x, -ROOM.w / 2 + 1.15, ROOM.w / 2 - 1.15),
+        z: THREE.MathUtils.clamp(p.z, ROOM.zMin + 1.25, ROOM.zMax - 0.75)
+      };
+    }
+    function floorHit(hand) {
+      if (!hand || !hand.components || !hand.components.raycaster) return null;
+      const tc = hand.components['tracked-controls'];
+      if (!tc || !tc.controller) return null;
+      const hit = hand.components.raycaster.intersections[0];
+      if (hit && hit.object && hit.object.el && hit.object.el.classList.contains('san-tele')) return hit.point;
+      return null;
+    }
+    if (!AFRAME.components['vong-dich-chuyen']) {
+      AFRAME.registerComponent('vong-dich-chuyen', {
+        tick: function (t) {
+          const p = floorHit(hands.right) || floorHit(hands.left);
+          if (p) {
+            const c = clampXZ(p);
+            target.ok = true; target.x = c.x; target.z = c.z;
+            ring.object3D.position.set(c.x, 0.03, c.z);
+            const s = 1 + Math.sin(t / 180) * 0.06;
+            ring.object3D.scale.set(s, s, s);
+            ring.object3D.visible = true;
+          } else {
+            target.ok = false;
+            ring.object3D.visible = false;
+          }
+        }
+      });
+    }
+    ring.setAttribute('vong-dich-chuyen', '');
+
+    function teleport(hand) {
+      const p = floorHit(hand);
+      if (!p || !rig || !cam) return;
+      const c = clampXZ(p);
+      const w = new THREE.Vector3();
+      cam.object3D.getWorldPosition(w);
+      rig.object3D.position.x += c.x - w.x;
+      rig.object3D.position.z += c.z - w.z;
+      playSound('click');
+      pulseHaptic(hand, 0.4, 40);
+    }
+    function resetForNext(hand) {
+      if (rig && START) {
+        rig.object3D.position.copy(START);
+        rig.object3D.rotation.set(0, START_YAW, 0);
+      }
+      pickNextQuestion(true);
+      pulseHaptic(hand, 1, 300);
+    }
+    Object.keys(hands).forEach(function (k) {
+      const h = hands[k];
+      if (!h) return;
+      let hold = null;
+      ['abuttondown', 'xbuttondown'].forEach(function (n) {
+        h.addEventListener(n, function () { teleport(h); });
+      });
+      ['bbuttondown', 'ybuttondown'].forEach(function (n) {
+        h.addEventListener(n, function () {
+          clearTimeout(hold);
+          hold = setTimeout(function () { resetForNext(h); }, 2000);
+        });
+      });
+      ['bbuttonup', 'ybuttonup'].forEach(function (n) {
+        h.addEventListener(n, function () { clearTimeout(hold); });
+      });
+    });
+    window.__vrTeleport = { teleportTo: function (x, z) {
+      const c = clampXZ({ x: x, z: z }); const w = new THREE.Vector3(); cam.object3D.getWorldPosition(w);
+      rig.object3D.position.x += c.x - w.x; rig.object3D.position.z += c.z - w.z; }, reset: function () { resetForNext(null); } };
+  }
+
   // Khoi chay sau khi DOM va A-Frame san sang
   async function boot() {
     const sceneEl = document.getElementById('vrScene');
@@ -1714,6 +1816,7 @@
     const initScene = function () {
       buildGallery(sceneEl, contentData);
       applyInitialCameraView();
+      setupTeleport(sceneEl);
 
       const params = new URLSearchParams(window.location.search);
       const qParam = params.get('q');

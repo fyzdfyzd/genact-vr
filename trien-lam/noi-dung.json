@@ -19,7 +19,7 @@
       "answerLabel": "Đáp án:",
       "foundLabel": "Đã tìm",
       "desktopHint": "WASD / Mũi tên để đi · Kéo chuột để nhìn · Tới gần đọc poster rồi bấm chọn đáp án",
-      "vrHint": "Quest: cần trái đi · cần phải xoay · trỏ tia laser + bóp cò để chọn poster",
+      "vrHint": "Trỏ tia xuống sàn + bấm A để đi · Trỏ poster + bóp cò để chọn · Giữ B 2 giây: đặt lại",
       "switchLang": "EN",
       "switchLangTitle": "Switch to English room"
     },
@@ -38,7 +38,7 @@
       "answerLabel": "Answer:",
       "foundLabel": "Found",
       "desktopHint": "WASD / Arrows to walk · Drag to look · Walk closer to read, then click a poster to answer",
-      "vrHint": "Quest: left stick to walk · right stick to turn · aim laser + trigger to pick a poster",
+      "vrHint": "Point at the floor + press A to move · Point at a poster + pull the trigger to pick · Hold B 2 s: reset",
       "switchLang": "VI",
       "switchLangTitle": "Chuyển sang phòng Tiếng Việt"
     }
