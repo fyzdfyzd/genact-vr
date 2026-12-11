@@ -1825,34 +1825,86 @@
       pickNextQuestion(true);
       pulseHaptic(hand, 1, 300);
     }
-    Object.keys(hands).forEach(function (k) {
-      const h = hands[k];
-      if (!h) return;
-      let hold = null;
-      ['abuttondown', 'xbuttondown'].forEach(function (n) {
-        h.addEventListener(n, function () { teleport(h); });
+    // Doc THANG tay cam qua WebXR (xr-standard: truc 2/3 = can gat, nut 4 = A/X, nut 5 = B/Y)
+    // de chay tren moi kinh (Quest, Pico...) ke ca khi su kien cua A-Frame khong ban ra
+    function nearestPosterAhead() {
+      if (!cam) return null;
+      const cp = new THREE.Vector3();
+      const fw = new THREE.Vector3();
+      cam.object3D.getWorldPosition(cp);
+      cam.object3D.getWorldDirection(fw);
+      fw.multiplyScalar(-1); fw.y = 0; fw.normalize();
+      let best = null;
+      let bestScore = Infinity;
+      document.querySelectorAll('.poster-plane').forEach(function (el) {
+        const m = el.getObject3D('mesh');
+        if (!m) return;
+        const wp = new THREE.Vector3();
+        const n = new THREE.Vector3();
+        m.getWorldPosition(wp);
+        m.getWorldDirection(n);
+        const to = new THREE.Vector3(wp.x - cp.x, 0, wp.z - cp.z);
+        const dist = to.length();
+        if (dist < 2.2) return; // dang dung truoc poster nay roi
+        to.normalize();
+        const dot = to.dot(fw);
+        if (dot < 0.3) return;
+        const score = dist * (2 - dot);
+        if (score < bestScore) { bestScore = score; best = { x: wp.x + n.x * 1.4, z: wp.z + n.z * 1.4 }; }
       });
-      let downAt = 0;
-      let didReset = false;
-      ['bbuttondown', 'ybuttondown'].forEach(function (n) {
-        h.addEventListener(n, function () {
-          clearTimeout(hold);
-          downAt = Date.now();
-          didReset = false;
-          hold = setTimeout(function () { didReset = true; resetForNext(h); }, 2000);
-        });
-      });
-      ['bbuttonup', 'ybuttonup'].forEach(function (n) {
-        h.addEventListener(n, function () {
-          clearTimeout(hold);
-          if (!didReset && downAt && Date.now() - downAt < 2000) {
-            pickNextQuestion(true);
-            pulseHaptic(h, 0.4, 40);
+      return best;
+    }
+    function jump(hand) {
+      const p = floorHit(hand) || posterSpot(hand) || nearestPosterAhead();
+      if (!p || !rig || !cam) return;
+      const c = clampXZ(p);
+      const w = new THREE.Vector3();
+      cam.object3D.getWorldPosition(w);
+      rig.object3D.position.x += c.x - w.x;
+      rig.object3D.position.z += c.z - w.z;
+      playSound('click');
+      pulseHaptic(hand, 0.4, 40);
+    }
+    const padState = { left: { a: false, b: false, bAt: 0, bDone: false }, right: { a: false, b: false, bAt: 0, bDone: false } };
+    if (!AFRAME.components['doc-tay-cam']) {
+      AFRAME.registerComponent('doc-tay-cam', {
+        tick: function () {
+          const xr = sceneEl.renderer && sceneEl.renderer.xr;
+          const session = xr && xr.getSession && xr.getSession();
+          if (!session || !session.inputSources) return;
+          let gotLeft = false;
+          let gotRight = false;
+          for (let i = 0; i < session.inputSources.length; i++) {
+            const src = session.inputSources[i];
+            const gp = src.gamepad;
+            if (!gp) continue;
+            const side = src.handedness === 'left' ? 'left' : 'right';
+            const st = padState[side];
+            const ax = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);
+            const ay = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
+            if (side === 'left') { inputState.vrLeftStick.x = ax; inputState.vrLeftStick.y = ay; gotLeft = true; }
+            else { inputState.vrRightStick.x = ax; inputState.vrRightStick.y = ay; gotRight = true; }
+            const handEl = hands[side];
+            const aDown = !!(gp.buttons[4] && gp.buttons[4].pressed);
+            if (aDown && !st.a) jump(handEl);
+            st.a = aDown;
+            const bDown = !!(gp.buttons[5] && gp.buttons[5].pressed);
+            const now = Date.now();
+            if (bDown && !st.b) { st.bAt = now; st.bDone = false; }
+            if (bDown && st.b && !st.bDone && now - st.bAt >= 2000) { st.bDone = true; resetForNext(handEl); }
+            if (!bDown && st.b && !st.bDone && now - st.bAt < 2000) { pickNextQuestion(true); pulseHaptic(handEl, 0.4, 40); }
+            st.b = bDown;
           }
-          downAt = 0;
-        });
+          // Chi co 1 tay cam: can gat cua tay do vua di vua xoay -> dung lam di chuyen
+          // Can gat PHAI cung di duoc (keo len/xuong = di toi/lui) khi can trai khong dung
+          if (gotRight && (!gotLeft || (Math.abs(inputState.vrLeftStick.x) < 0.15 && Math.abs(inputState.vrLeftStick.y) < 0.15))) {
+            inputState.vrLeftStick.y = Math.abs(inputState.vrRightStick.y) > 0.3 ? inputState.vrRightStick.y : 0;
+            inputState.vrLeftStick.x = 0;
+          }
+        }
       });
-    });
+    }
+    sceneEl.setAttribute('doc-tay-cam', '');
     window.__vrTeleport = { teleportTo: function (x, z) {
       const c = clampXZ({ x: x, z: z }); const w = new THREE.Vector3(); cam.object3D.getWorldPosition(w);
       rig.object3D.position.x += c.x - w.x; rig.object3D.position.z += c.z - w.z; }, reset: function () { resetForNext(null); } };
