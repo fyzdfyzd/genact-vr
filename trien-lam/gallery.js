@@ -817,8 +817,8 @@
       const dz = (-moveX * sinY + moveZ * cosY) * this.data.moveSpeed * dt;
 
       const pos = this.rig.object3D.position;
-      pos.x = THREE.MathUtils.clamp(pos.x + dx, -ROOM.w / 2 + 1.15, ROOM.w / 2 - 1.15);
-      pos.z = THREE.MathUtils.clamp(pos.z + dz, ROOM.zMin + 1.25, ROOM.zMax - 0.75);
+      pos.x = THREE.MathUtils.clamp(pos.x + dx, -ROOM.w / 2 + 0.6, ROOM.w / 2 - 0.6);
+      pos.z = THREE.MathUtils.clamp(pos.z + dz, ROOM.zMin + 0.7, ROOM.zMax - 0.75);
     }
   });
 
@@ -1728,8 +1728,8 @@
 
     function clampXZ(p) {
       return {
-        x: THREE.MathUtils.clamp(p.x, -ROOM.w / 2 + 1.15, ROOM.w / 2 - 1.15),
-        z: THREE.MathUtils.clamp(p.z, ROOM.zMin + 1.25, ROOM.zMax - 0.75)
+        x: THREE.MathUtils.clamp(p.x, -ROOM.w / 2 + 0.6, ROOM.w / 2 - 0.6),
+        z: THREE.MathUtils.clamp(p.z, ROOM.zMin + 0.7, ROOM.zMax - 0.75)
       };
     }
     function floorHit(hand) {
@@ -1760,8 +1760,19 @@
     }
     ring.setAttribute('vong-dich-chuyen', '');
 
+    // Tro tia thang vao poster + bam A: dich chuyen toi dung truoc poster (cach ~1,4 m)
+    function posterSpot(hand) {
+      if (!hand || !hand.components || !hand.components.raycaster) return null;
+      const hit = hand.components.raycaster.intersections[0];
+      if (!hit || !hit.object || !hit.object.el || !hit.object.el.classList.contains('poster-plane')) return null;
+      const wp = new THREE.Vector3();
+      const n = new THREE.Vector3();
+      hit.object.getWorldPosition(wp);
+      hit.object.getWorldDirection(n);
+      return { x: wp.x + n.x * 1.4, z: wp.z + n.z * 1.4 };
+    }
     function teleport(hand) {
-      const p = floorHit(hand);
+      const p = floorHit(hand) || posterSpot(hand);
       if (!p || !rig || !cam) return;
       const c = clampXZ(p);
       const w = new THREE.Vector3();
