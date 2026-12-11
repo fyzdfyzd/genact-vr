@@ -15,7 +15,7 @@
   };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
-  const APP_VERSION = 'v7 11/12 08:52';
+  const APP_VERSION = 'v6b 11/12 08:55';
   const QUESTION_SECONDS = 90;
   function secondsLeft() {
     if (!gameState || !gameState.deadline) return QUESTION_SECONDS;
@@ -1504,10 +1504,8 @@
         if (now - inputState.lastClickTs < 240) return;
         inputState.lastClickTs = now;
         const cursorEl = evt && evt.detail && evt.detail.cursorEl;
-        // Trong kinh co tay cam: co da duoc doc thang (chon theo huong tia), bo qua click cua laser
-        const xrS = sceneEl.renderer && sceneEl.renderer.xr && sceneEl.renderer.xr.getSession && sceneEl.renderer.xr.getSession();
-        if (xrS && xrS.inputSources && xrS.inputSources.length) return;
-        if (false && sceneEl.is('vr-mode') && window.__vrTeleport) {
+        // Trong kinh: poster con xa thi bop co lan 1 = TOI GAN poster, lan 2 (da gan) = chon dap an
+        if (sceneEl.is('vr-mode') && window.__vrTeleport) {
           const m = plane.getObject3D('mesh');
           const cam = document.getElementById('mainCamera');
           if (m && cam) {
@@ -1900,39 +1898,24 @@
       playSound('click');
       pulseHaptic(hand, 0.4, 40);
     }
-    // Chon poster theo HUONG TIA (khong can trung khit): poster co tam gan tia nhat trong 28 do;
-    // khong co thi poster giua tam nhin. Dung cho B va co, ca hai tay.
+    // B (tay phai): chon NGAY poster dang tro, khong tro trung thi poster chinh giua tam nhin
     function pickWithB(hand) {
-      let ro = null;
-      let rd = null;
-      const rc = hand && hand.components && hand.components.raycaster;
-      if (rc && rc.raycaster && rc.raycaster.ray) {
-        ro = rc.raycaster.ray.origin.clone();
-        rd = rc.raycaster.ray.direction.clone().normalize();
-      }
-      if (!rd && cam) {
-        ro = new THREE.Vector3(); rd = new THREE.Vector3();
-        cam.object3D.getWorldPosition(ro); cam.object3D.getWorldDirection(rd); rd.multiplyScalar(-1);
-      }
-      if (!rd) return;
       let el = null;
-      let bestAng = THREE.MathUtils.degToRad(28);
-      document.querySelectorAll('.poster-plane').forEach(function (p) {
-        const m = p.getObject3D('mesh');
-        if (!m) return;
-        const wp = new THREE.Vector3();
-        m.getWorldPosition(wp);
-        const to = wp.sub(ro).normalize();
-        const ang = to.angleTo(rd);
-        if (ang < bestAng) { bestAng = ang; el = p; }
-      });
+      if (hand && hand.components && hand.components.raycaster) {
+        const hits = hand.components.raycaster.intersections || [];
+        for (let i = 0; i < hits.length; i++) {
+          const e = hits[i].object && hits[i].object.el;
+          if (e && e.classList.contains('poster-plane')) { el = e; break; }
+          if (e && e.classList.contains('san-tele')) continue;
+        }
+      }
       if (!el && cam) {
         const cp = new THREE.Vector3();
         const fw = new THREE.Vector3();
         cam.object3D.getWorldPosition(cp);
         cam.object3D.getWorldDirection(fw);
         fw.multiplyScalar(-1); fw.y = 0; fw.normalize();
-        let best = 0.5;
+        let best = -1;
         document.querySelectorAll('.poster-plane').forEach(function (p) {
           const m = p.getObject3D('mesh');
           if (!m) return;
@@ -1940,7 +1923,7 @@
           m.getWorldPosition(wp);
           const to = new THREE.Vector3(wp.x - cp.x, 0, wp.z - cp.z).normalize();
           const dot = to.dot(fw);
-          if (dot > best) { best = dot; el = p; }
+          if (dot > 0.5 && dot > best) { best = dot; el = p; }
         });
       }
       if (!el) return;
@@ -1972,10 +1955,6 @@
             st.a = aDown;
             const bDown = !!(gp.buttons[5] && gp.buttons[5].pressed);
             const now = Date.now();
-            // Co (nut 0) o ca hai tay = chon poster theo huong tia
-            const tDown = !!(gp.buttons[0] && gp.buttons[0].pressed);
-            if (tDown && !st.t) pickWithB(handEl);
-            st.t = tDown;
             if (side === 'right') {
               // B: bam 1 lan = chon poster ngay
               if (bDown && !st.b) pickWithB(handEl);
