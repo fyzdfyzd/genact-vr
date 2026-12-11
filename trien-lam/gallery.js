@@ -15,6 +15,11 @@
   };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
+  const QUESTION_SECONDS = 90;
+  function secondsLeft() {
+    if (!gameState || !gameState.deadline) return QUESTION_SECONDS;
+    return Math.max(0, Math.ceil((gameState.deadline - Date.now()) / 1000));
+  }
   const POSTER_SLOTS = [
     // Tuong trai (x = -9.22, quay +X): P01 - P04
     { x: -9.22, y: 1.6, z: 6.45, ry: 90, axis: 'z' },
@@ -499,8 +504,35 @@
       ctx.fillText(ln, 38, 120 + idx * (qFont + 10));
     });
 
+    // Dong ho dem nguoc 90 giay (duoi nut Doi cau)
+    if (gameState.status !== 'correct') {
+      const left = secondsLeft();
+      roundRect(ctx, 1290, 160, 300, 120, 20);
+      ctx.fillStyle = left <= 15 ? '#E5533D' : PALETTE.deepBlue;
+      ctx.fill();
+      ctx.font = '800 72px ' + fontFamily;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⏱ ' + left + 's', 1440, 222);
+      ctx.textAlign = 'left';
+    }
+
     // Dai phan hoi phia duoi HUD
-    if (gameState.status === 'correct') {
+    if (gameState.status === 'timeout') {
+      ctx.fillStyle = '#FFF6D6';
+      ctx.fillRect(10, 304, c.width - 20, 146);
+      ctx.fillStyle = '#EE8A3C';
+      ctx.fillRect(10, 304, c.width - 20, 6);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '800 36px ' + fontFamily;
+      ctx.fillStyle = '#8A4B00';
+      ctx.fillText(g.timeUp || 'Hết giờ!', 38, 324);
+      ctx.font = '700 30px ' + fontFamily;
+      const tl = wrapLines(ctx, g.answerLabel + ' ' + q['answer_' + LANG], 1180);
+      tl.slice(0, 2).forEach(function (ln, idx) { ctx.fillText(ln, 38, 372 + idx * 36); });
+    } else if (gameState.status === 'correct') {
       ctx.fillStyle = '#E7F9EF';
       ctx.fillRect(10, 304, c.width - 20, 146);
       ctx.fillStyle = '#18A354';
@@ -684,6 +716,8 @@
     if (!found) return false;
     gameState.current = found;
     gameState.status = 'asking';
+    gameState.deadline = Date.now() + QUESTION_SECONDS * 1000;
+    clearTimeout(gameState.timeoutNext);
     gameState.lastPickedPoster = null;
     clearAllPosterHighlights();
     renderHtmlHud();
@@ -712,6 +746,7 @@
 
     // Neu da tra loi dung cau hien tai, giu nguyen thong bao khen cho toi khi bam Cau tiep theo / Doi cau
     if (gameState.status === 'correct') return 'already-correct';
+    if (gameState.status === 'timeout') return 'timeout';
 
     const isCorrect = poster.id === gameState.current.posterId;
     gameState.lastPickedPoster = poster;
@@ -1797,19 +1832,66 @@
       ['abuttondown', 'xbuttondown'].forEach(function (n) {
         h.addEventListener(n, function () { teleport(h); });
       });
+      let downAt = 0;
+      let didReset = false;
       ['bbuttondown', 'ybuttondown'].forEach(function (n) {
         h.addEventListener(n, function () {
           clearTimeout(hold);
-          hold = setTimeout(function () { resetForNext(h); }, 2000);
+          downAt = Date.now();
+          didReset = false;
+          hold = setTimeout(function () { didReset = true; resetForNext(h); }, 2000);
         });
       });
       ['bbuttonup', 'ybuttonup'].forEach(function (n) {
-        h.addEventListener(n, function () { clearTimeout(hold); });
+        h.addEventListener(n, function () {
+          clearTimeout(hold);
+          if (!didReset && downAt && Date.now() - downAt < 2000) {
+            pickNextQuestion(true);
+            pulseHaptic(h, 0.4, 40);
+          }
+          downAt = 0;
+        });
       });
     });
     window.__vrTeleport = { teleportTo: function (x, z) {
       const c = clampXZ({ x: x, z: z }); const w = new THREE.Vector3(); cam.object3D.getWorldPosition(w);
       rig.object3D.position.x += c.x - w.x; rig.object3D.position.z += c.z - w.z; }, reset: function () { resetForNext(null); } };
+  }
+
+  // ===== Dem nguoc 90 giay moi cau: het gio thi hien dap an, 6 giay sau sang cau moi =====
+  function startQuestionTimer() {
+    let lastShown = -1;
+    setInterval(function () {
+      if (!gameState.current) return;
+      const left = secondsLeft();
+      let el = document.getElementById('qTimer');
+      if (!el) {
+        const badge = document.getElementById('qBadge');
+        if (badge && badge.parentNode) {
+          el = document.createElement('span');
+          el.id = 'qTimer';
+          el.style.cssText = 'margin-left:8px;padding:2px 10px;border-radius:999px;color:#fff;font-weight:800;font-size:15px;white-space:nowrap';
+          badge.parentNode.insertBefore(el, badge.nextSibling);
+        }
+      }
+      if (el) {
+        el.textContent = gameState.status === 'correct' ? '✓' : '⏱ ' + left + 's';
+        el.style.background = gameState.status === 'correct' ? '#18A354' : (left <= 15 ? '#E5533D' : '#1F6FA3');
+      }
+      if (gameState.status !== 'correct' && gameState.status !== 'timeout' && left <= 0) {
+        gameState.status = 'timeout';
+        clearAllPosterHighlights();
+        if (posterEntries[gameState.current.posterId]) setPosterGlow(gameState.current.posterId, '#EE8A3C', 'correct');
+        playSound('wrong');
+        renderHtmlHud();
+        clearTimeout(gameState.timeoutNext);
+        gameState.timeoutNext = setTimeout(function () { if (gameState.status === 'timeout') pickNextQuestion(true); }, 6000);
+      }
+      if (left !== lastShown && gameState.status !== 'correct') {
+        lastShown = left;
+        renderVRCameraHud();
+      }
+    }, 250);
   }
 
   // Khoi chay sau khi DOM va A-Frame san sang
@@ -1828,6 +1910,7 @@
       buildGallery(sceneEl, contentData);
       applyInitialCameraView();
       setupTeleport(sceneEl);
+      startQuestionTimer();
 
       const params = new URLSearchParams(window.location.search);
       const qParam = params.get('q');
