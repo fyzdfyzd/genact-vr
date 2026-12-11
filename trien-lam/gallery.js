@@ -15,7 +15,7 @@
   };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
-  const APP_VERSION = 'v4 11/12 08:10';
+  const APP_VERSION = 'v5 11/12 08:28';
   const QUESTION_SECONDS = 90;
   function secondsLeft() {
     if (!gameState || !gameState.deadline) return QUESTION_SECONDS;
@@ -761,6 +761,12 @@
     if (isCorrect) {
       gameState.status = 'correct';
       gameState.solvedIds.add(gameState.current.id);
+      // Dung roi: 4 giay sau tu sang cau moi (trong kinh kho bam nut Cau tiep theo)
+      const doneId = gameState.current.id;
+      clearTimeout(gameState.timeoutNext);
+      gameState.timeoutNext = setTimeout(function () {
+        if (gameState.status === 'correct' && gameState.current && gameState.current.id === doneId) pickNextQuestion(true);
+      }, 4000);
       clearAllPosterHighlights();
       setPosterGlow(poster.id, '#22C55E', 'correct');
       playSound('correct');
