@@ -15,6 +15,7 @@
   };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
+  const APP_VERSION = 'v4 11/12 08:10';
   const QUESTION_SECONDS = 90;
   function secondsLeft() {
     if (!gameState || !gameState.deadline) return QUESTION_SECONDS;
@@ -582,6 +583,12 @@
       ctx.fillText(g.vrHint, 38, 405);
     }
 
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.font = '600 20px ' + fontFamily;
+    ctx.fillStyle = '#9AA6B6';
+    ctx.fillText('bản ' + APP_VERSION, c.width - 24, c.height - 14);
+    ctx.textAlign = 'left';
     vrHudTexture.needsUpdate = true;
 
     const hudVisible = document.getElementById('vrCameraHud') && document.getElementById('vrCameraHud').getAttribute('visible') === true;
@@ -1491,6 +1498,26 @@
         if (now - inputState.lastClickTs < 240) return;
         inputState.lastClickTs = now;
         const cursorEl = evt && evt.detail && evt.detail.cursorEl;
+        // Trong kinh: poster con xa thi bop co lan 1 = TOI GAN poster, lan 2 (da gan) = chon dap an
+        if (sceneEl.is('vr-mode') && window.__vrTeleport) {
+          const m = plane.getObject3D('mesh');
+          const cam = document.getElementById('mainCamera');
+          if (m && cam) {
+            const wp = new THREE.Vector3();
+            const n = new THREE.Vector3();
+            const cp = new THREE.Vector3();
+            m.getWorldPosition(wp);
+            m.getWorldDirection(n);
+            cam.object3D.getWorldPosition(cp);
+            const far = Math.hypot(wp.x - cp.x, wp.z - cp.z) > 2.6;
+            if (far) {
+              window.__vrTeleport.teleportTo(wp.x + n.x * 1.5, wp.z + n.z * 1.5);
+              playSound('click');
+              pulseHaptic(cursorEl, 0.4, 40);
+              return;
+            }
+          }
+        }
         selectPoster(poster.id, cursorEl);
       });
 
@@ -1597,7 +1624,7 @@
     const g = data.game[LANG];
     document.title = data.title[LANG];
     const hintEl = document.getElementById('hudHint');
-    if (hintEl) hintEl.textContent = g.desktopHint;
+    if (hintEl) hintEl.textContent = g.desktopHint + ' · ' + APP_VERSION;
   }
 
   // Gan su kien ban phim, chuot, cam ung, nut tro choi va chuyen che do VR
