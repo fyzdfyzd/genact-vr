@@ -15,7 +15,7 @@
   };
 
   // Vi tri 12 poster 16:9 (3.2 x 1.8 m, tam cao 1.6 m) xep theo chieu kim dong ho P01 -> P12
-  const APP_VERSION = 'v5 11/12 08:28';
+  const APP_VERSION = 'v6 11/12 08:42';
   const QUESTION_SECONDS = 90;
   function secondsLeft() {
     if (!gameState || !gameState.deadline) return QUESTION_SECONDS;
@@ -1898,6 +1898,38 @@
       playSound('click');
       pulseHaptic(hand, 0.4, 40);
     }
+    // B (tay phai): chon NGAY poster dang tro, khong tro trung thi poster chinh giua tam nhin
+    function pickWithB(hand) {
+      let el = null;
+      if (hand && hand.components && hand.components.raycaster) {
+        const hits = hand.components.raycaster.intersections || [];
+        for (let i = 0; i < hits.length; i++) {
+          const e = hits[i].object && hits[i].object.el;
+          if (e && e.classList.contains('poster-plane')) { el = e; break; }
+          if (e && e.classList.contains('san-tele')) continue;
+        }
+      }
+      if (!el && cam) {
+        const cp = new THREE.Vector3();
+        const fw = new THREE.Vector3();
+        cam.object3D.getWorldPosition(cp);
+        cam.object3D.getWorldDirection(fw);
+        fw.multiplyScalar(-1); fw.y = 0; fw.normalize();
+        let best = -1;
+        document.querySelectorAll('.poster-plane').forEach(function (p) {
+          const m = p.getObject3D('mesh');
+          if (!m) return;
+          const wp = new THREE.Vector3();
+          m.getWorldPosition(wp);
+          const to = new THREE.Vector3(wp.x - cp.x, 0, wp.z - cp.z).normalize();
+          const dot = to.dot(fw);
+          if (dot > 0.5 && dot > best) { best = dot; el = p; }
+        });
+      }
+      if (!el) return;
+      const id = el.getAttribute('data-poster-id');
+      if (id) selectPoster(id, hand);
+    }
     const padState = { left: { a: false, b: false, bAt: 0, bDone: false }, right: { a: false, b: false, bAt: 0, bDone: false } };
     if (!AFRAME.components['doc-tay-cam']) {
       AFRAME.registerComponent('doc-tay-cam', {
@@ -1923,9 +1955,15 @@
             st.a = aDown;
             const bDown = !!(gp.buttons[5] && gp.buttons[5].pressed);
             const now = Date.now();
-            if (bDown && !st.b) { st.bAt = now; st.bDone = false; }
-            if (bDown && st.b && !st.bDone && now - st.bAt >= 2000) { st.bDone = true; resetForNext(handEl); }
-            if (!bDown && st.b && !st.bDone && now - st.bAt < 2000) { pickNextQuestion(true); pulseHaptic(handEl, 0.4, 40); }
+            if (side === 'right') {
+              // B: bam 1 lan = chon poster ngay
+              if (bDown && !st.b) pickWithB(handEl);
+            } else {
+              // Y (tay trai): bam nhanh = doi cau, giu 2 giay = dat lai
+              if (bDown && !st.b) { st.bAt = now; st.bDone = false; }
+              if (bDown && st.b && !st.bDone && now - st.bAt >= 2000) { st.bDone = true; resetForNext(handEl); }
+              if (!bDown && st.b && !st.bDone && now - st.bAt < 2000) { pickNextQuestion(true); pulseHaptic(handEl, 0.4, 40); }
+            }
             st.b = bDown;
           }
           // Chi co 1 tay cam: can gat cua tay do vua di vua xoay -> dung lam di chuyen

@@ -19,7 +19,7 @@
       "answerLabel": "Đáp án:",
       "foundLabel": "Đã tìm",
       "desktopHint": "WASD / Mũi tên để đi · Kéo chuột để nhìn · Tới gần đọc poster rồi bấm chọn đáp án",
-      "vrHint": "Bóp cò vào poster ở xa = tới gần · Bóp cò lần nữa = chọn · Cần gạt / nút A để đi · B: đổi câu",
+      "vrHint": "Bấm B = chọn poster đang trỏ / trước mặt · A hoặc cần gạt = đi · Y (tay trái) = đổi câu, giữ Y 2 giây = đặt lại",
       "switchLang": "EN",
       "switchLangTitle": "Switch to English room",
       "timeUp": "Hết giờ!"
@@ -39,7 +39,7 @@
       "answerLabel": "Answer:",
       "foundLabel": "Found",
       "desktopHint": "WASD / Arrows to walk · Drag to look · Walk closer to read, then click a poster to answer",
-      "vrHint": "Trigger on a far poster = move close · Trigger again = pick · Stick / A button to move · B: new question",
+      "vrHint": "Press B = pick the poster you point at / face · A or stick = move · Y (left) = new question, hold Y 2 s = reset",
       "switchLang": "VI",
       "switchLangTitle": "Chuyển sang phòng Tiếng Việt",
       "timeUp": "Time's up!"
